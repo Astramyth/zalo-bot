@@ -8,6 +8,10 @@ DATA_DIR = Path(__file__).resolve().parent / ".zalo-bot"
 ZALO_HOME = "https://chat.zalo.me/"
 
 
+class ZaloLoginRequired(RuntimeError):
+    pass
+
+
 def select_group(page, group, expect):
     rows = page.locator(".msg-item:visible").filter(has=page.get_by_text(group, exact=True))
     try:
@@ -27,12 +31,14 @@ def select_group(page, group, expect):
         raise RuntimeError(f"Không xác nhận được tiêu đề và thành viên của nhóm “{group}” sau khi mở.") from error
 
 
-def run_zalo(group="", login=False, template=None, photo=None, unit_code=""):
+def run_zalo(group="", login=False, template=None, photos=(), unit_code="", account_info=False):
     unit_code = unit_code.strip().upper()
     if template is not None and not unit_code:
         raise ValueError("Cần mã căn trước khi gửi.")
     if template is not None:
-        photo = validate_photo(photo)
+        if not photos:
+            raise ValueError("Chọn ảnh của căn trước khi gửi.")
+        photos = tuple(validate_photo(photo) for photo in photos)
     try:
         from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
     except ImportError as error:
@@ -50,7 +56,14 @@ def run_zalo(group="", login=False, template=None, photo=None, unit_code=""):
                 try:
                     page.locator("#contact-search-input").wait_for(timeout=180000 if login else 15000)
                 except TimeoutError as error:
-                    raise RuntimeError("Chưa thấy phiên Zalo Web. Hãy đăng nhập và quét QR.") from error
+                    raise ZaloLoginRequired("Chưa thấy phiên Zalo Web. Hãy đăng nhập và quét QR.") from error
+                if account_info:
+                    avatar = page.locator(".nav__tabs__header .zavatar-container.clickable[title]:visible")
+                    try:
+                        avatar.wait_for(timeout=5000)
+                    except TimeoutError:
+                        return ""
+                    return " ".join((avatar.get_attribute("title") or "").split())
                 if login:
                     return "Đã lưu phiên Zalo Web của tài khoản vừa đăng nhập."
 
@@ -58,7 +71,7 @@ def run_zalo(group="", login=False, template=None, photo=None, unit_code=""):
                 if template is None:
                     return f"Đã xác nhận nhóm “{group}”."
 
-                return send_notice(page, group, unit_code, template, photo, expect)
+                return send_notice(page, group, unit_code, template, photos, expect)
             finally:
                 browser.close()
         except Error as error:
@@ -90,7 +103,7 @@ def compose_notice(page, template):
         raise RuntimeError("Nội dung hoặc màu chữ trong Zalo khác bản xem trước.")
 
 
-def send_notice(page, group, unit_code, template, photo, expect):
+def send_notice(page, group, unit_code, template, photos, expect):
     outgoing = page.locator("[class*='message-frame'].me")
     sent_text = outgoing.filter(has_text=re.compile(r"\s*".join(map(re.escape, template.text.split()))))
     compose_notice(page, template)
@@ -104,12 +117,21 @@ def send_notice(page, group, unit_code, template, photo, expect):
     photo_messages = outgoing.filter(has=page.locator(
         "img[src]:not(.default-react-icon-thumb), [class*='image-msg'], [class*='photo-msg'], [class*='image-message']"
     ))
-    before = photo_messages.count()
-    try:
-        with page.expect_file_chooser(timeout=7000) as chooser:
-            page.locator("[data-translate-title='STR_SEND_PHOTO']:visible").click(timeout=6000)
-        chooser.value.set_files(str(photo), timeout=10000)
-        expect(photo_messages).to_have_count(before + 1, timeout=30000)
-    except Exception as error:
-        raise RuntimeError(f"Đã gửi chữ của căn {unit_code}, ảnh chưa xác nhận. Kiểm tra nhóm “{group}”.") from error
-    return f"Đã gửi tin chữ và ảnh của căn {unit_code} vào nhóm “{group}”."
+    for index, photo in enumerate(photos):
+        stage = "mở bộ chọn ảnh"
+        try:
+            before = photo_messages.count()
+            with page.expect_file_chooser(timeout=7000) as chooser:
+                page.locator("[data-translate-title='STR_SEND_PHOTO']:visible").click(timeout=6000)
+            # Zalo stages the image in the composer if the pointer is still over it.
+            page.mouse.move(0, 0)
+            stage = "nạp tệp ảnh"
+            chooser.value.set_files(str(photo), timeout=10000)
+            stage = "xác nhận ảnh trong nhóm"
+            expect(photo_messages).to_have_count(before + 1, timeout=30000)
+        except Exception as error:
+            raise RuntimeError(
+                f"Đã gửi chữ và xác nhận {index}/{len(photos)} ảnh của căn {unit_code}. "
+                f"Chưa hoàn tất bước {stage} cho tệp {Path(photo).name} trong “{group}”."
+            ) from error
+    return f"Đã gửi tin chữ và {len(photos)} ảnh của căn {unit_code} vào nhóm “{group}”."

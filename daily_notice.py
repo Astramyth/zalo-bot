@@ -5,24 +5,22 @@ from dataclasses import dataclass
 from html import escape
 from tempfile import TemporaryDirectory
 from urllib.error import URLError
-from urllib.request import urlopen
 
 from bs4 import BeautifulSoup
 
-from project_photos import DriveItem, drive_item, fetch_project_photo
+from data_sources import FIELDS, READ_FIELDS, clean_text, inventory_rows, read_inventory, scan_source
+from project_photos import DriveItem, drive_item, fetch_project_photos
 from zalo_web import run_zalo
 
 
 SHOP_SHEET = (
     "https://docs.google.com/spreadsheets/d/"
-    "1HSKmWXdJzqGq92o8DbLCwRuxS97liBIS7Se8xCh7pVA/htmlview/sheet"
-    "?headers=true&gid=1470131364"
+    "1HSKmWXdJzqGq92o8DbLCwRuxS97liBIS7Se8xCh7pVA/edit?gid=1470131364"
 )
 DEFAULT_SOURCE = "Shop Beverly"
 SOURCES = {DEFAULT_SOURCE: SHOP_SHEET, "Giỏ hàng độc quyền": SHOP_SHEET.replace("1470131364", "957053491")}
 TEST_UNIT = "BE601.S03"
 TEST_GROUP = "TEST BOT"
-PRICE_HEADER = "Giá bán chưa VAT. KPBT"
 
 
 @dataclass(frozen=True)
@@ -33,6 +31,11 @@ class ShopNotice:
     kind: str
     price: str
     photo_link: DriveItem | None = None
+    area_label: str = "Diện tích tim tường"
+    view: str = ""
+    stock_status: str = "Chưa xác định"
+    send_allowed: bool = False
+    building_area: str = ""
 
     @property
     def message(self):
@@ -68,29 +71,74 @@ class NoticeTemplate:
 
 def format_notice(report, description="", view=""):
     description = " ".join(description.split())
-    view = " ".join(view.split())
+    view = clean_text(view) or report.view
     green, red = "#15a85f", "#db342e"
     project = "THE BEVERLY" if report.project.casefold() == "beverly" else report.project.replace("_", " ").upper()
     unit = [TextRun("🏢 "), TextRun(f"Căn {report.unit}", True, red)]
     if description:
         unit.append(TextRun(f" – {description}"))
-    fields = [("📐 Diện tích", f"{report.area} m²"), ("🏬 Loại hình", report.kind), ("💵 Giá trước VAT", f"{report.price} VNĐ")]
+    area_label = "Diện tích" if report.area_label == "Diện tích tim tường" else report.area_label
+    fields = [(f"📐 {area_label}", f"{report.area} m²")]
+    if report.building_area:
+        fields.append(("📐 Diện tích xây dựng", f"{report.building_area} m²"))
+    if report.kind:
+        fields.append(("🏬 Loại hình", report.kind))
+    fields.append(("💵 Giá trước VAT", f"{report.price} VNĐ"))
     if view:
         fields.append(("🌳 View", view))
+    heading = (TextRun("🔥 SIÊU HOT ", True), TextRun(report.kind.upper(), True, green),
+               TextRun(", GIÁ SIÊU HOT CÓ TẠI ", True), TextRun(project, True, green), TextRun(" 🔥"))
+    if not report.kind:
+        heading = (TextRun("GIỎ HÀNG ", True), TextRun(project, True, green))
     return NoticeTemplate((
-        (TextRun("🔥 SIÊU HOT ", True), TextRun(report.kind.upper(), True, green),
-         TextRun(", GIÁ SIÊU HOT CÓ TẠI ", True), TextRun(project, True, green), TextRun(" 🔥")),
+        heading,
         (),
         tuple(unit),
         *((TextRun(f"{label}: ", True), TextRun(value)) for label, value in fields),
     ))
 
 
+def stock_status(text, colors, blocked_colors):
+    status = text.casefold()
+    named_blocks = {"đã bán": "Đã bán", "đang lock": "Đang lock", "check admin": "Check Admin"}
+    if status in named_blocks:
+        return named_blocks[status], False
+    explicit_available = status in {"còn hàng", "đang bán", "còn trống"}
+    for color, label in blocked_colors.items():
+        if color in colors and not (explicit_available and color == "#ffffff"):
+            return label, False
+    if explicit_available:
+        return text, True
+
+    # shortcut: use the sheet's color legend when GIỎ is blank or contains a date, replace with a stock-status column when available.
+    is_date = re.fullmatch(r"(?:0?[1-9]|[12][0-9]|3[01])/(?:0?[1-9]|1[0-2])/(?:[0-9]{2}|[0-9]{4})", text)
+    photo_link_colors = {"#fbe3d5", "#fce5cd"}
+    if (not text or is_date) and colors and colors <= photo_link_colors | {"#00ff00"}:
+        return ("Có link hình căn + PTG" if colors & photo_link_colors else "Có hình căn"), True
+    return (text if text and not is_date else "Chưa xác định"), False
+
+
+def require_send_allowed(report):
+    if not report.send_allowed:
+        if not report.kind:
+            raise ValueError(f"Căn {report.unit} thiếu loại căn hoặc chưa có trạng thái giỏ hàng đủ điều kiện.")
+        raise ValueError(f"Căn {report.unit} có trạng thái “{report.stock_status}” nên chưa đủ điều kiện gửi.")
+
+
 def parse_shop(html, unit_code, source=DEFAULT_SOURCE):
     sheet = BeautifulSoup(html, "html.parser")
-    rows = sheet.select("table.waffle tr")
     unit_code = unit_code.strip().upper()
-    columns = ["Phân khu", "Mã căn", "Loại căn", "DT Tim", PRICE_HEADER, "GIỎ"]
+    headers, indexes, rows = inventory_rows(sheet)
+    missing = [FIELDS[key][0] for key in READ_FIELDS if key not in indexes]
+    if missing:
+        raise ValueError(f"Nguồn {source} thiếu cột {', '.join(missing)}.")
+
+    def value(cell):
+        return clean_text(cell.get_text(" ", strip=True))
+
+    matching = [cells for cells in rows if value(cells[indexes["unit"]]).upper() == unit_code]
+    if len(matching) != 1:
+        raise ValueError(f"Phải tìm được đúng một dòng cho mã căn {unit_code}.")
     styles = "\n".join(style.get_text() for style in sheet.find_all("style"))
     colors = dict(re.findall(
         r"\.([\w-]+)\s*\{[^}]*?background-color\s*:\s*(#[0-9a-fA-F]{6})\b", styles
@@ -99,71 +147,63 @@ def parse_shop(html, unit_code, source=DEFAULT_SOURCE):
     def background(cell):
         return next((colors[name].lower() for name in cell.get("class", []) if name in colors), "")
 
-    excluded_colors = {"#ff0000", "#ffff00", "#ffffff"}
-    # shortcut: the current tab uses fill colors for stock, replace this with a status column when available.
-    eligible_colors = {"#00ff00", "#fbe3d5", "#fce5cd"}
-    indexes = {}
-    matching = []
-    photo_index = None
-    for row in rows:
-        cells = [cell for cell in row.find_all("td", recursive=False) if "freezebar-cell" not in cell.get("class", [])]
-        values = [" ".join(cell.get_text(" ", strip=True).split()) for cell in cells]
-        for cell, value in zip(cells, values):
-            if value in {"Đã bán", "Đang lock", "Check Admin"}:
-                excluded_colors.add(background(cell))
-        if "Mã căn" in values and "STT" in values:
-            indexes = {
-                label: next((i for i, value in enumerate(values) if value == label or (
-                    label == PRICE_HEADER and value.startswith(PRICE_HEADER + " ")
-                )), -1)
-                for label in columns
-            }
-            if -1 in indexes.values():
-                raise ValueError(f"Cấu trúc cột của nguồn {source} đã thay đổi.")
-            photo_index = next((i for i, title in enumerate(values) if title.casefold().startswith("hình căn")), None)
-        elif indexes and len(values) > max(indexes.values()) and values[indexes["Mã căn"]].upper() == unit_code:
-            matching.append((cells, values))
+    blocked_colors = {"#ff0000": "Đã bán", "#ffff00": "Đang lock", "#ffffff": "Check Admin"}
+    for cell in sheet.find_all("td"):
+        if value(cell).casefold() in {"đã bán", "đang lock", "check admin"} and background(cell):
+            blocked_colors[background(cell)] = value(cell)
 
-    if not indexes:
-        raise ValueError(f"Không đọc được tiêu đề cột của nguồn {source}.")
-    if len(matching) != 1:
-        raise ValueError(f"Phải tìm được đúng một dòng cho mã căn {unit_code}.")
+    cells = matching[0]
 
-    cells, values = matching[0]
-    stock = values[indexes["GIỎ"]].casefold()
-    stock_colors = {background(cells[indexes[label]]) for label in ("GIỎ", "Mã căn")}
-    if stock not in {"", "còn hàng"} or stock_colors & excluded_colors or not stock_colors <= eligible_colors:
-        raise ValueError(f"Căn {unit_code} có trạng thái chưa đủ điều kiện gửi. Kiểm tra cột GIỎ.")
-    project = values[indexes["Phân khu"]]
-    unit_type = values[indexes["Loại căn"]]
-    if not project or not unit_type:
-        raise ValueError(f"Căn {unit_code} thiếu phân khu hoặc loại hình.")
+    def field(key):
+        index = indexes.get(key, len(cells))
+        return value(cells[index]) if index < len(cells) else ""
+
+    stock_column = indexes.get("stock")
+    if stock_column is None or stock_column >= len(cells):
+        status, eligible = "Chưa có trạng thái giỏ hàng", False
+    else:
+        colors_in_row = {background(cells[index]) for index in (stock_column, indexes["unit"])}
+        status, eligible = stock_status(field("stock"), colors_in_row, blocked_colors)
+    project = field("project")
+    unit_type = field("kind")
+    if not project:
+        raise ValueError(f"Căn {unit_code} thiếu phân khu.")
     if source == DEFAULT_SOURCE and (project.casefold() not in {"beverly", "the beverly"} or unit_type.casefold() not in {"shop", "shop khối đế"}):
         raise ValueError(f"Căn {unit_code} chưa được xác nhận là shop Beverly.")
     if unit_type.casefold() in {"shop", "shop khối đế"}:
         unit_type = "Shop khối đế"
 
-    area = values[indexes["DT Tim"]]
-    price = values[indexes[PRICE_HEADER]]
+    area = re.sub(r"\s*m(?:²|2)$", "", field("area"), flags=re.I)
+    building_area = re.sub(r"\s*m(?:²|2)$", "", field("building_area"), flags=re.I)
+    price = re.sub(r"\s*(?:VNĐ|VND|đ)$", "", field("price"), flags=re.I)
     if not re.fullmatch(r"[0-9]+(?:,[0-9]+)?", area) or float(area.replace(",", ".")) <= 0:
-        raise ValueError(f"Diện tích tim tường của {unit_code} không hợp lệ.")
+        raise ValueError(f"Diện tích của {unit_code} không hợp lệ.")
     if not re.fullmatch(r"[1-9][0-9]{0,2}(?:\.[0-9]{3})+|[1-9][0-9]*", price):
         raise ValueError(f"Giá trước VAT của {unit_code} không hợp lệ.")
     price = format(int(price.replace(".", "")), ",").replace(",", ".")
     photo_links = set()
+    photo_index = indexes.get("photo")
     if photo_index is not None and photo_index < len(cells):
         photo_links = {item for anchor in cells[photo_index].find_all("a", href=True) if (item := drive_item(anchor["href"]))}
     photo_link = photo_links.pop() if len(photo_links) == 1 else None
-    return ShopNotice(unit_code, project, area, unit_type, price, photo_link)
+    area_header = headers[indexes["area"]].casefold()
+    area_label = "Diện tích tim tường" if "tim" in area_header else ("Diện tích đất" if "đất" in area_header else "Diện tích")
+    return ShopNotice(unit_code, project, area, unit_type, price, photo_link, area_label, field("view"), status,
+                      eligible and bool(unit_type), building_area)
 
 
 def build_notice(html, unit_code):
-    return parse_shop(html, unit_code).message
+    report = parse_shop(html, unit_code)
+    require_send_allowed(report)
+    return report.message
 
 
 def fetch_shop(unit_code, source=DEFAULT_SOURCE):
-    with urlopen(SOURCES[source], timeout=30) as response:
-        return parse_shop(response.read().decode("utf-8"), unit_code, source)
+    return parse_shop(read_inventory(SOURCES[source]), unit_code, source)
+
+
+def fetch_source_notice(url, unit_code, gid=None):
+    return parse_shop(read_inventory(url, gid), unit_code, "đã chọn")
 
 
 def main():
@@ -175,10 +215,13 @@ def main():
     mode.add_argument("--login", action="store_true", help="Mở Chrome để đăng nhập tài khoản Zalo clone.")
     mode.add_argument("--check-group", action="store_true", help="Kiểm tra có mở đúng nhóm đã cấu hình.")
     mode.add_argument("--send", action="store_true", help="Gửi thông báo vào nhóm Zalo đã cấu hình.")
+    mode.add_argument("--scan-source", action="store_true", help="Kiểm tra quyền đọc, tab và trường dữ liệu của nguồn.")
     parser.add_argument("--group", default=TEST_GROUP, help=f"Tên chính xác của nhóm Zalo. Mặc định {TEST_GROUP}.")
     parser.add_argument("--source", choices=SOURCES, default=DEFAULT_SOURCE, help=f"Nguồn dữ liệu. Mặc định {DEFAULT_SOURCE}.")
+    parser.add_argument("--source-url", help="URL nguồn dữ liệu công khai thay cho nguồn chọn sẵn.")
     parser.add_argument("--unit", default=TEST_UNIT, help=f"Mã căn cần đọc. Mặc định {TEST_UNIT}.")
-    parser.add_argument("--photo", help="Ảnh trên máy thay cho ảnh lấy từ Drive.")
+    parser.add_argument("--photo", action="append", help="Ảnh trên máy thay cho ảnh Drive. Có thể truyền nhiều lần.")
+    parser.add_argument("--all-photos", action="store_true", help="Gửi tất cả ảnh trong thư mục Drive của căn.")
     parser.add_argument("--description", default="", help="Mô tả ngắn sau mã căn.")
     parser.add_argument("--view", default="", help="Thông tin View của căn, nếu đã xác nhận.")
     args = parser.parse_args()
@@ -190,13 +233,29 @@ def main():
         if args.login or args.check_group:
             print(run_zalo(group=group, login=args.login))
             return 0
-        report = fetch_shop(args.unit, args.source)
+        if args.scan_source:
+            scan = scan_source(args.source_url or SOURCES[args.source])
+            print(f"{scan.title}\n{scan.summary}")
+            if scan.tabs:
+                print("Tab: " + ", ".join(f"{tab.name} ({tab.gid})" for tab in scan.tabs))
+            for label, status in scan.checks:
+                print(f"{label} · {status}")
+            return 0
+        if args.source_url:
+            scan = scan_source(args.source_url)
+            report = fetch_source_notice(args.source_url, args.unit, scan.selected_gid)
+        else:
+            report = fetch_shop(args.unit, args.source)
+        if args.send:
+            require_send_allowed(report)
+        elif not report.send_allowed:
+            print(f"Chỉ xem dữ liệu · {report.stock_status}")
         template = format_notice(report, args.description, args.view)
         print(template.text)
         if args.send:
             with TemporaryDirectory(prefix="zalo-notice-") as directory:
-                photo = args.photo or fetch_project_photo(report, directory)
-                print(run_zalo(group=group, unit_code=report.unit, template=template, photo=photo))
+                photos = args.photo or fetch_project_photos(report, directory, args.all_photos)
+                print(run_zalo(group=group, unit_code=report.unit, template=template, photos=photos))
     except (URLError, OSError, ValueError, RuntimeError) as error:
         print(f"Lỗi: {error}", file=sys.stderr)
         return 1

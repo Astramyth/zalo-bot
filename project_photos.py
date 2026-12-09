@@ -104,23 +104,38 @@ def folder_entries(folder):
             yield normalize("NFC", anchor.get_text(" ", strip=True)).casefold(), item
 
 
+def folder_photos(folder, unit):
+    entries = {item: name for name, item in folder_entries(folder)
+               if item.kind == "file" and Path(name).suffix in PHOTO_EXTENSIONS}
+    main_names = {"hình căn", unit.casefold(), f"hình căn {unit.casefold()}"}
+    return sorted(((Path(name).stem not in main_names, name, item) for item, name in entries.items()),
+                  key=lambda entry: (entry[0], entry[1], entry[2].identifier))
+
+
 def select_unit_image(folder, unit):
-    candidates = {item for name, item in folder_entries(folder)
-                  if item.kind == "file" and Path(name).suffix in PHOTO_EXTENSIONS
-                  and Path(name).stem in {"hình căn", unit.casefold(), f"hình căn {unit.casefold()}"}}
+    candidates = [item for is_extra, _, item in folder_photos(folder, unit) if not is_extra]
     if len(candidates) != 1:
         raise ValueError("Drive không hiện đúng một tệp Hình Căn cho mã này.")
-    return candidates.pop()
+    return candidates[0]
 
 
-def download_photo(item, unit, directory):
+def download_photo(item, unit, directory, number=None):
     image = select_unit_image(item, unit) if item.kind == "folder" else item
     data = read_drive(f"https://drive.google.com/uc?{image.query(export='download')}", MAX_PHOTO_BYTES)
     suffix = photo_suffix(data[:12])
     safe_unit = re.sub(r"[^a-zA-Z0-9._-]", "_", unit)[:80]
-    path = Path(directory) / f"can-{safe_unit}{suffix}"
+    numbered = f"-{number:02d}" if number is not None else ""
+    path = Path(directory) / f"can-{safe_unit}{numbered}{suffix}"
     path.write_bytes(data)
     return path
+
+
+def find_beverly_folder(report):
+    if report.project.casefold() not in {"beverly", "the beverly"}:
+        return None
+    folders = {item for name, item in folder_entries(BEVERLY_LIBRARY)
+               if name == report.unit.casefold() and item.kind == "folder"}
+    return folders.pop() if len(folders) == 1 else None
 
 
 def fetch_project_photo(report, directory):
@@ -130,9 +145,37 @@ def fetch_project_photo(report, directory):
         except ValueError:
             if report.project.casefold() not in {"beverly", "the beverly"}:
                 raise
-    if report.project.casefold() in {"beverly", "the beverly"}:
-        folders = {item for name, item in folder_entries(BEVERLY_LIBRARY)
-                   if name == report.unit.casefold() and item.kind == "folder"}
-        if len(folders) == 1:
-            return download_photo(folders.pop(), report.unit, directory)
+    folder = find_beverly_folder(report)
+    if folder:
+        return download_photo(folder, report.unit, directory)
     raise ValueError(f"Chưa tìm được ảnh Drive đúng mã {report.unit}.")
+
+
+def fetch_project_photos(report, directory, all_photos=False):
+    if not all_photos:
+        return (fetch_project_photo(report, directory),)
+    source = report.photo_link
+    if source and source.kind == "file":
+        return (download_photo(source, report.unit, directory),)
+
+    entries = []
+    if source:
+        try:
+            entries = folder_photos(source, report.unit)
+        except ValueError:
+            if report.project.casefold() not in {"beverly", "the beverly"}:
+                raise
+    if not entries:
+        fallback = find_beverly_folder(report)
+        if fallback and fallback != source:
+            entries = folder_photos(fallback, report.unit)
+    if not entries:
+        raise ValueError(f"Không tìm được ảnh trong thư mục Drive của căn {report.unit}.")
+
+    photos = []
+    for number, (_, name, item) in enumerate(entries, start=1):
+        try:
+            photos.append(download_photo(item, report.unit, directory, number))
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Chưa tải đủ {len(entries)} ảnh. Tệp “{name}” gặp lỗi: {error}") from error
+    return tuple(photos)

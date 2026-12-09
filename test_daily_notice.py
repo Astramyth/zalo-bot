@@ -4,8 +4,9 @@ from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
-from daily_notice import build_notice, format_notice, parse_shop
-from project_photos import DriveItem, drive_item, fetch_project_photo
+from daily_notice import build_notice, format_notice, parse_shop, require_send_allowed
+from data_sources import public_url, scan_source
+from project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
 from zalo_web import send_notice, validate_photo
 
 
@@ -16,6 +17,7 @@ def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
             .waffle .locked {{background-color:#ffff00}}
             .waffle .admin {{background-color:#ffffff}}
             .waffle .available {{background-color:#fbe3d5}}
+            .waffle .has-photo {{background-color:#fce5cd}}
         </style>
         <table class="waffle">
             <tr><td class="sold">Đã bán</td></tr>
@@ -60,6 +62,23 @@ class DailyNoticeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trạng thái"):
             build_notice(shop_sheet(status="Đã bán"), "BE601.S03")
 
+    def test_a_date_in_stock_uses_the_sheet_legend_color(self):
+        for color, label, allowed in (("has-photo", "Có link hình căn + PTG", True),
+                                      ("sold", "Đã bán", False),
+                                      ("locked", "Đang lock", False),
+                                      ("admin", "Check Admin", False)):
+            with self.subTest(color=color):
+                source = shop_sheet(color, status="7/11/26")
+                source = source.replace("BE601.S03", "OS204.07").replace("Beverly", "The Opus One")
+                report = parse_shop(source, "OS204.07", "GHC")
+                self.assertEqual((report.stock_status, report.send_allowed), (label, allowed))
+                self.assertEqual((report.project, report.area, report.price), ("The Opus One", "89,9", "14.554.320.275"))
+
+    def test_unrecognized_stock_text_can_be_read_but_is_not_sendable(self):
+        report = parse_shop(shop_sheet("has-photo", status="Chờ duyệt giá"), "BE601.S03")
+        self.assertEqual(report.stock_status, "Chờ duyệt giá")
+        self.assertFalse(report.send_allowed)
+
     def test_missing_price_or_unit_fails(self):
         with self.assertRaisesRegex(ValueError, "Giá"):
             build_notice(shop_sheet(price="Liên hệ"), "BE601.S03")
@@ -75,11 +94,43 @@ class DailyNoticeTest(unittest.TestCase):
         chooser = page.expect_file_chooser.return_value.__enter__.return_value
         with patch("zalo_web.compose_notice") as compose:
             for _ in range(2):
-                self.assertIn("Đã gửi tin chữ và ảnh", send_notice(page, "TEST BOT", report.unit, template, "photo.jpg", expect))
+                status = send_notice(page, "TEST BOT", report.unit, template, ("photo.jpg",), expect)
+                self.assertIn("Đã gửi tin chữ và 1 ảnh", status)
             self.assertEqual(compose.call_args_list, [call(page, template), call(page, template)])
         self.assertEqual(chooser.value.set_files.call_count, 2)
         self.assertEqual(expect.return_value.to_have_count.call_args_list,
                          [call(2, timeout=15000), call(2, timeout=30000), call(3, timeout=15000), call(3, timeout=30000)])
+
+    def test_sends_each_image_after_one_text_and_reports_partial_failure(self):
+        template = format_notice(parse_shop(shop_sheet(), "BE601.S03"))
+        files = ("main.jpg", "payment-a.jpg", "payment-b.png")
+        for fail in (False, True):
+            with self.subTest(fail=fail):
+                page, texts, photos, expect = MagicMock(), MagicMock(), MagicMock(), MagicMock()
+                page.locator.return_value.filter.side_effect = [texts, photos]
+                texts.count.return_value = 4
+                photos.count.side_effect = [2, 3, 4]
+                chooser = page.expect_file_chooser.return_value.__enter__.return_value
+                if fail:
+                    expect.return_value.to_have_count.side_effect = [None, None, AssertionError()]
+                with patch("zalo_web.compose_notice") as compose:
+                    if fail:
+                        with self.assertRaisesRegex(RuntimeError, "1/3 ảnh.*xác nhận ảnh.*payment-a.jpg"):
+                            send_notice(page, "TEST BOT", "BE601.S03", template, files, expect)
+                    else:
+                        status = send_notice(page, "TEST BOT", "BE601.S03", template, files, expect)
+                        self.assertIn("Đã gửi tin chữ và 3 ảnh", status)
+                    compose.assert_called_once_with(page, template)
+                attempted = files[:2] if fail else files
+                self.assertEqual(chooser.value.set_files.call_args_list, [call(name, timeout=10000) for name in attempted])
+                file_actions = [event for event in page.mock_calls
+                                if event[0] in {"mouse.move", "expect_file_chooser().__enter__().value.set_files"}]
+                self.assertEqual(file_actions, [event for name in attempted for event in (
+                    call.mouse.move(0, 0),
+                    call.expect_file_chooser().__enter__().value.set_files(name, timeout=10000),
+                )])
+                self.assertEqual(expect.return_value.to_have_count.call_args_list,
+                                 [call(5, timeout=15000)] + [call(3 + i, timeout=30000) for i in range(len(attempted))])
 
     def test_template_escapes_description_and_uses_zalo_palette_for_headings(self):
         report = parse_shop(shop_sheet(), "BE601.S03")
@@ -98,6 +149,66 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertIn("SOLARI OASIS", format_notice(report).text)
         with self.assertRaisesRegex(ValueError, "Beverly"):
             parse_shop(html, "BE601.S03")
+
+    def test_pasted_workbook_url_discovers_tabs_and_honors_selected_gid(self):
+        base = "https://docs.google.com/spreadsheets/d/test-sheet"
+        index = ('<script>items.push({name: "Cao tầng", url: "link", gid: "12"});'
+                 'items.push({name: "Shop Beverly", url: "link", gid: "34"});</script>')
+        with patch("data_sources.read_html", side_effect=[index, shop_sheet()] * 3) as read:
+            default = scan_source(base + "/edit?usp=sharing")
+            selected = scan_source(base + "/edit#gid=34")
+            changed = scan_source(base + "/edit#gid=34", "12")
+        self.assertEqual([tab.gid for tab in default.tabs], ["12", "34"])
+        self.assertEqual((default.selected_gid, selected.selected_gid, changed.selected_gid), ("12", "34", "12"))
+        self.assertTrue(selected.ready)
+        self.assertIn(("View", "Chưa thấy cột"), selected.checks)
+        self.assertTrue(read.call_args_list[3].args[0].endswith("gid=34"))
+
+    def test_source_scan_reports_missing_and_empty_required_fields(self):
+        url = "https://example.com/inventory"
+        missing = shop_sheet().replace("Giá bán chưa VAT. KPBT", "Giá ưu đãi")
+        blank = shop_sheet(price="")
+        with patch("data_sources.read_html", side_effect=[missing, blank]):
+            no_column = scan_source(url)
+            empty = scan_source(url)
+        self.assertFalse(no_column.ready)
+        self.assertIn(("Giá trước VAT", "Chưa thấy cột"), no_column.checks)
+        self.assertFalse(empty.ready)
+        self.assertIn("0/1 dòng đủ trường cơ bản", empty.summary)
+
+    def test_low_rise_tab_reads_the_ptg_link_after_a_merged_header(self):
+        html = """
+            <table class="waffle">
+              <tr><th>18</th><td>STT</td><td>Dự án</td><td>Mã căn</td><td>Diện tích đất (m2)</td>
+                  <td>Diện tích Xây dựng (m2)</td><td>Tổng giá (chưa VAT + KPBT)</td>
+                  <td colspan="2">Vay HTLS 70%</td><td>PTG</td></tr>
+              <tr><th>19</th><td>1</td><td>Glory</td><td>V3-143</td><td>375</td>
+                  <td>477,8</td><td>85.223.345.667</td><td>18 tháng</td>
+                  <td><a href="https://drive.google.com/file/d/unrelated/view">88.206.162.765</a></td>
+                  <td><a href="https://www.google.com/url?q=https%3A%2F%2Fdrive.google.com%2Fdrive%2Fu%2F0%2Ffolders%2Fv3-143">V3-143</a></td></tr>
+            </table>
+        """
+        with patch("data_sources.read_html", return_value=html):
+            scan = scan_source("https://example.com/thap-tang")
+        self.assertTrue(scan.ready)
+        self.assertIn("Thiếu Loại căn, Trạng thái giỏ hàng", scan.summary)
+        self.assertIn(("Ảnh căn", "PTG · 1/1 dòng có link Drive"), scan.checks)
+        report = parse_shop(html, "v3-143", "Thấp tầng")
+        self.assertEqual((report.unit, report.project, report.area, report.building_area, report.price),
+                         ("V3-143", "Glory", "375", "477,8", "85.223.345.667"))
+        self.assertIn("Diện tích xây dựng: 477,8 m²", report.message)
+        self.assertNotIn("Loại hình:", report.message)
+        self.assertEqual(report.photo_link, DriveItem("folder", "v3-143"))
+        self.assertFalse(report.send_allowed)
+        with self.assertRaisesRegex(ValueError, "thiếu loại căn"):
+            require_send_allowed(report)
+
+    def test_source_scan_rejects_private_addresses_and_plain_http(self):
+        with patch("data_sources.socket.getaddrinfo", return_value=[(None, None, None, None, ("192.168.1.1", 443))]):
+            with self.assertRaisesRegex(ValueError, "công khai"):
+                public_url("https://private.example")
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            public_url("http://example.com")
 
     def test_reads_the_drive_link_from_the_unit_photo_column(self):
         html = shop_sheet().replace("<td>GIỎ</td>", "<td>GIỎ</td><td>HÌNH CĂN<br>PTG</td>")
@@ -130,6 +241,35 @@ class DailyNoticeTest(unittest.TestCase):
                 self.assertIn("id=photo", request.call_args_list[3].args[0])
         finally:
             photo.unlink(missing_ok=True)
+            base.rmdir()
+
+    def test_all_mode_downloads_direct_images_once_main_first(self):
+        base = Path(__file__).resolve().parent / f".test-photos-{uuid4().hex}"
+        base.mkdir()
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), photo_link=DriveItem("folder", "unit"))
+        listing = (
+            '<a href="https://drive.google.com/file/d/payment/view">TT Chuẩn.jpg</a>'
+            '<a href="https://drive.google.com/file/d/photo/view">Hình Căn.png</a>'
+            '<a href="https://drive.google.com/file/d/photo/view">Hình Căn.png</a>'
+            '<a href="https://drive.google.com/file/d/loan/view">TT Vay.webp</a>'
+            '<a href="https://drive.google.com/file/d/contract/view">Hợp đồng.pdf</a>'
+            '<a href="https://drive.google.com/drive/folders/another">Căn khác</a>'
+        ).encode()
+        png, jpg, webp = b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"RIFF\x00\x00\x00\x00WEBP"
+        try:
+            with patch("project_photos.read_drive", side_effect=[listing, png, jpg, webp]) as request:
+                photos = fetch_project_photos(report, base, all_photos=True)
+            self.assertEqual([photo.name for photo in photos],
+                             ["can-BE601.S03-01.png", "can-BE601.S03-02.jpg", "can-BE601.S03-03.webp"])
+            self.assertEqual([photo.read_bytes() for photo in photos], [png, jpg, webp])
+            self.assertEqual([url_call.args[0].split("id=")[1].split("&")[0] for url_call in request.call_args_list],
+                             ["unit", "photo", "payment", "loan"])
+            with patch("project_photos.read_drive", side_effect=[listing, png, b"access denied"]):
+                with self.assertRaisesRegex(ValueError, "Chưa tải đủ 3 ảnh"):
+                    fetch_project_photos(report, base, all_photos=True)
+        finally:
+            for photo in base.iterdir():
+                photo.unlink()
             base.rmdir()
 
     def test_rejects_missing_and_mislabeled_photo(self):

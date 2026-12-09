@@ -1,61 +1,87 @@
-import tkinter as tk
+import sqlite3
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from html import escape
+from pathlib import Path
 from tempfile import TemporaryDirectory
-from tkinter import filedialog, messagebox, ttk
 
-from daily_notice import SHOP_SHEET, TEST_GROUP, TEST_UNIT, fetch_source_notice, format_notice, require_send_allowed
+from PySide6.QtCore import QPointF, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
+    QPushButton, QSizePolicy, QStyle, QStyleOptionComboBox, QTableWidget, QTableWidgetItem, QTabWidget,
+    QTextBrowser, QVBoxLayout, QWidget,
+)
+
+from daily_notice import (
+    SHOP_SHEET, TEST_GROUP, TEST_UNIT, assess_notice_units, fetch_source_notice, format_notice, require_send_allowed,
+)
 from data_sources import scan_source
 from project_photos import fetch_project_photos, validate_photo
-from zalo_web import ZaloLoginRequired, run_zalo
+from zalo_web import DATA_DIR, ZaloLoginRequired, run_zalo
 
 
-BACKGROUND = "#EDF2F8"
-SURFACE = "#FFFFFF"
-INK = "#14253D"
-MUTED = "#4F6075"
-ACCENT = "#1E40AF"
-BORDER = "#D6E0EC"
 FIELDS = ("Mã căn", "Phân khu", "Diện tích", "Loại hình", "Giá trước VAT", "Kiểm tra giỏ", "View")
 VIETNAM_TIME = timezone(timedelta(hours=7))
 UNCHECKED_GROUP = "Tool sẽ xác nhận nhóm khi gửi."
+SOURCE_HISTORY = DATA_DIR / "source-history.sqlite3"
 
 
-def configure_styles(root):
-    style = ttk.Style(root)
-    style.theme_use("clam")
-    style.configure(".", font=("Segoe UI", 11), foreground=INK)
-    style.configure("App.TFrame", background=BACKGROUND)
-    style.configure("Card.TFrame", background=SURFACE)
-    style.configure("TLabel", background=SURFACE)
-    style.configure("App.TLabel", background=BACKGROUND, foreground=MUTED)
-    style.configure("SendHint.TLabel", background=BACKGROUND, foreground="#804514", font=("Segoe UI", 10, "bold"))
-    style.configure("Title.TLabel", background=BACKGROUND, font=("Segoe UI", 25, "bold"))
-    style.configure("Section.TLabel", font=("Segoe UI", 15, "bold"))
-    style.configure("Caption.TLabel", foreground=MUTED, font=("Segoe UI", 10))
-    style.configure("TButton", background="#EEF3FA", bordercolor=BORDER, padding=(12, 9))
-    style.map("TButton", background=[("disabled", "#F2F5F9"), ("active", "#DCE8F9")],
-              bordercolor=[("focus", ACCENT)])
-    style.configure("Primary.TButton", background=ACCENT, foreground="white", font=("Segoe UI", 11, "bold"))
-    style.map("Primary.TButton", background=[("disabled", "#E1E7F1"), ("active", "#1B368E")],
-              foreground=[("disabled", "#596980"), ("!disabled", "white")])
-    for widget_style in ("TEntry", "TCombobox"):
-        style.configure(widget_style, fieldbackground=SURFACE, bordercolor=BORDER, padding=8)
-        style.map(widget_style, bordercolor=[("focus", ACCENT)])
-    style.configure("Treeview", background=SURFACE, fieldbackground=SURFACE, bordercolor=BORDER, rowheight=25)
-    style.configure("Treeview.Heading", background="#EFF4FB", foreground=INK, font=("Segoe UI", 10, "bold"))
-    style.map("Treeview", background=[("selected", ACCENT)], foreground=[("selected", "white")])
+def label(text="", role="", wrap=False):
+    widget = QLabel(text)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    widget.setProperty("role", role)
+    widget.setWordWrap(wrap)
+    return widget
 
 
-class NoticeWindow:
-    def __init__(self, root):
-        self.root = root
-        root.title("Thông báo Zalo · Giỏ hàng dự án")
-        root.geometry("1120x820")
-        root.minsize(900, 760)
-        root.configure(background=BACKGROUND)
-        root.protocol("WM_DELETE_WINDOW", self.close)
-        configure_styles(root)
+def button(text, action, variant=""):
+    widget = QPushButton(text)
+    widget.setProperty("variant", variant)
+    widget.clicked.connect(action)
+    return widget
+
+
+def field(layout, title, widget):
+    caption = label(title, "field")
+    caption.setBuddy(widget)
+    widget.setAccessibleName(title)
+    layout.addWidget(caption)
+
+
+class NoticeComboBox(QComboBox):
+    opening = Signal()
+
+    def showPopup(self):
+        self.opening.emit()
+        super().showPopup()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        arrow = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                           QStyle.SubControl.SC_ComboBoxArrow, self)
+        x, y = arrow.center().x(), arrow.center().y()
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(QColor("#35685B" if self.isEnabled() else "#778D84"), 1.6))
+            painter.drawLine(QPointF(x - 4, y - 2), QPointF(x, y + 2))
+            painter.drawLine(QPointF(x, y + 2), QPointF(x + 4, y - 2))
+
+
+class NoticeWindow(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("NoticeWindow")
+        self.setWindowTitle("Thông báo Zalo · Giỏ hàng dự án")
+        self.setMinimumSize(890, 655)
+        self.resize(1200, 790)
+        self.setFont(QFont("Segoe UI", 10))
+        self.setStyleSheet(Path(__file__).with_suffix(".qss").read_text(encoding="utf-8"))
 
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.future = None
@@ -63,190 +89,270 @@ class NoticeWindow:
         self.downloads = TemporaryDirectory(prefix="zalo-notice-")
         self.photos = ()
         self.photo_from_drive = False
-        self.all_photos = tk.BooleanVar(value=False)
-        self.group = tk.StringVar(value=TEST_GROUP)
-        self.source = tk.StringVar(value=SHOP_SHEET)
         self.source_report = None
         self.source_tabs = ()
-        self.source_status = tk.StringVar(value="Chưa quét nguồn")
-        self.account_name = tk.StringVar(value="—")
-        self.account_status = tk.StringVar(value="Chưa kiểm tra phiên")
-        self.unit = tk.StringVar(value=TEST_UNIT)
-        self.description = tk.StringVar()
-        self.view = tk.StringVar()
-        self.group_status = tk.StringVar(value=UNCHECKED_GROUP)
-        self.updated = tk.StringVar(value="Chưa đọc dữ liệu")
-        self.status = tk.StringVar(value="Sẵn sàng. Đọc dữ liệu và lấy ảnh trước khi gửi.")
+        self.controls = []
 
-        shell = ttk.Frame(root, padding=(26, 20), style="App.TFrame")
-        shell.pack(fill="both", expand=True)
-        shell.columnconfigure(1, weight=1)
-        shell.rowconfigure(1, weight=1)
-        ttk.Label(shell, text="Thông báo Zalo", style="Title.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 16))
-        ttk.Label(shell, text="Giỏ hàng dự án", style="App.TLabel").grid(
-            row=0, column=1, sticky="se", pady=(0, 21)
-        )
-        sidebar = ttk.Frame(shell, padding=18, style="Card.TFrame")
-        sidebar.grid(row=1, column=0, sticky="ns", padx=(0, 16))
-        self.build_options(sidebar)
+        shell = QVBoxLayout(self)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        shell.addWidget(self.build_header())
 
-        details = ttk.Frame(shell, padding=16, style="Card.TFrame")
-        details.grid(row=1, column=1, sticky="nsew")
-        self.build_details(details)
+        workspace = QHBoxLayout()
+        workspace.setContentsMargins(24, 20, 24, 20)
+        workspace.setSpacing(16)
+        workspace.addWidget(self.build_source(), 5)
+        workspace.addWidget(self.build_preview(), 4)
+        shell.addLayout(workspace, 1)
+        shell.addWidget(self.build_footer())
 
-        footer = ttk.Frame(shell, style="App.TFrame")
-        footer.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(15, 0))
-        footer.columnconfigure(0, weight=1)
-        ttk.Label(footer, textvariable=self.status, style="App.TLabel", wraplength=320).grid(row=0, column=0, sticky="w")
-        self.progress = ttk.Progressbar(footer, mode="indeterminate", length=65)
-        self.progress.grid(row=0, column=1, padx=(10, 14))
-        self.progress.grid_remove()
-        self.send_hint = ttk.Label(footer, style="SendHint.TLabel", wraplength=250, justify="right")
-        self.send_hint.grid(row=0, column=2, sticky="e", padx=(8, 12))
-        self.send_button = ttk.Button(footer, text="Gửi thông báo", style="Primary.TButton", command=self.send)
-        self.send_button.grid(row=0, column=3, sticky="e")
-
-        self.group.trace_add("write", self.target_changed)
-        self.source.trace_add("write", self.source_changed)
-        self.unit.trace_add("write", self.unit_changed)
-        self.description.trace_add("write", self.render_preview)
-        self.view.trace_add("write", self.render_preview)
+        self.source_entry.editTextChanged.connect(self.source_changed)
+        self.unit.textChanged.connect(self.unit_changed)
+        self.group.textChanged.connect(self.target_changed)
+        self.description.textChanged.connect(self.render_preview)
+        self.view.textChanged.connect(self.render_preview)
+        self.refresh_source_history()
+        self.source_entry.lineEdit().setCursorPosition(0)
         self.show_report(None)
-        self.root.after_idle(self.refresh_account)
+        QTimer.singleShot(0, self, self.refresh_account)
 
-    def build_options(self, frame):
-        frame.columnconfigure(0, minsize=244, weight=1)
-        ttk.Label(frame, text="Cấu hình gửi", style="Section.TLabel").grid(sticky="w", pady=(0, 12))
-        ttk.Label(frame, text="Tài khoản Zalo đang dùng").grid(sticky="w", pady=(0, 6))
-        ttk.Label(frame, textvariable=self.account_name, style="Section.TLabel", wraplength=234).grid(sticky="w")
-        ttk.Label(frame, textvariable=self.account_status, style="Caption.TLabel", wraplength=234).grid(sticky="w", pady=(3, 7))
-        login = ttk.Button(frame, text="Đăng nhập bằng QR", command=self.login)
-        login.grid(sticky="ew")
-        refresh = ttk.Button(frame, text="Kiểm tra phiên", command=self.refresh_account)
-        refresh.grid(sticky="ew", pady=(6, 0))
+    def build_header(self):
+        header = QFrame()
+        header.setObjectName("Masthead")
+        row = QHBoxLayout(header)
+        row.setContentsMargins(24, 14, 24, 14)
+        row.setSpacing(10)
+        title = QVBoxLayout()
+        title.setSpacing(0)
+        title.addWidget(label("Thông báo Zalo", "title"))
+        title.addWidget(label("Giỏ hàng dự án", "headerNote"))
+        row.addLayout(title, 1)
 
-        ttk.Separator(frame).grid(sticky="ew", pady=10)
-        ttk.Label(frame, text="Nhóm nhận trên Zalo").grid(sticky="w", pady=(0, 6))
-        group_entry = ttk.Entry(frame, textvariable=self.group)
-        group_entry.grid(sticky="ew", pady=(0, 8))
-        check = ttk.Button(frame, text="Kiểm tra nhóm", command=self.check_group)
-        check.grid(sticky="ew")
-        ttk.Label(frame, textvariable=self.group_status, style="Caption.TLabel", wraplength=260).grid(sticky="w", pady=(7, 0))
+        account = QVBoxLayout()
+        account.setSpacing(2)
+        self.account_name = label("Tài khoản Zalo", "accountName")
+        self.account_status = label("Chưa kiểm tra phiên", "headerNote")
+        account.addWidget(self.account_name)
+        account.addWidget(self.account_status)
+        row.addLayout(account)
+        row.addSpacing(10)
+        refresh = button("Kiểm tra phiên", lambda: self.refresh_account(), "header")
+        login = button("Đăng nhập QR", self.login, "header")
+        row.addWidget(refresh)
+        row.addWidget(login)
+        self.controls.extend((refresh, login))
+        return header
 
-        ttk.Separator(frame).grid(sticky="ew", pady=10)
-        ttk.Label(frame, text="Mã căn").grid(sticky="w", pady=(0, 6))
-        unit_entry = ttk.Entry(frame, textvariable=self.unit)
-        unit_entry.grid(sticky="ew", pady=(0, 8))
-        unit_entry.bind("<Return>", lambda _: self.fetch())
-        self.read_button = ttk.Button(frame, text="Đọc dữ liệu", command=self.fetch)
-        self.read_button.grid(sticky="ew")
-        photo_mode = ttk.Checkbutton(frame, text="Tất cả ảnh từ Drive", variable=self.all_photos,
-                                    command=self.photo_mode_changed)
-        photo_mode.grid(sticky="w", pady=(8, 0))
+    def build_source(self):
+        panel = QFrame()
+        panel.setProperty("panel", True)
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(17, 14, 17, 16)
+        column.setSpacing(8)
 
-        self.controls = (login, refresh, group_entry, check, unit_entry, photo_mode)
+        heading = QHBoxLayout()
+        heading.addWidget(label("Nguồn dữ liệu", "section"), 1)
+        self.updated = label("", "muted")
+        heading.addWidget(self.updated)
+        column.addLayout(heading)
 
-    def build_details(self, frame):
-        frame.columnconfigure(0, weight=1)
-        frame.rowconfigure(6, weight=1)
-        heading = ttk.Frame(frame, style="Card.TFrame")
-        heading.grid(row=0, sticky="ew", pady=(0, 10))
-        ttk.Label(heading, text="Nguồn dữ liệu", style="Section.TLabel").pack(side="left")
-        ttk.Label(heading, textvariable=self.updated, style="Caption.TLabel").pack(side="right")
+        self.source_entry = NoticeComboBox()
+        self.source_entry.setEditable(True)
+        self.source_entry.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.source_entry.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.source_entry.setMinimumWidth(0)
+        self.source_entry.setCompleter(None)
+        self.source_entry.setEditText(SHOP_SHEET)
+        self.source_entry.lineEdit().setPlaceholderText("Dán URL hoặc chọn nguồn đã quét")
+        self.source_entry.lineEdit().returnPressed.connect(self.inspect_source)
+        self.source_entry.activated.connect(lambda: self.source_entry.lineEdit().setCursorPosition(0))
+        self.source_entry.setAccessibleName("URL nguồn dữ liệu")
+        self.source_entry.opening.connect(self.refresh_source_history)
+        scan = button("Quét nguồn", lambda: self.inspect_source())
+        source = QHBoxLayout()
+        source.addWidget(self.source_entry, 1)
+        source.addWidget(scan)
+        column.addLayout(source)
 
-        source_controls = ttk.Frame(frame, style="Card.TFrame")
-        source_controls.grid(row=1, sticky="ew")
-        source_controls.columnconfigure(0, weight=1)
-        source_entry = ttk.Entry(source_controls, textvariable=self.source, width=20)
-        source_entry.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        source_entry.bind("<Return>", lambda _: self.inspect_source())
-        scan_button = ttk.Button(source_controls, text="Quét nguồn", command=self.inspect_source)
-        scan_button.grid(row=0, column=1, sticky="e")
-        self.controls += (source_entry, scan_button)
+        self.source_tab = NoticeComboBox()
+        self.source_tab.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.source_tab.setPlaceholderText("Chọn tab")
+        self.source_tab.activated.connect(self.select_tab)
+        sheets = QHBoxLayout()
+        field(sheets, "Tab Sheet", self.source_tab)
+        sheets.addWidget(self.source_tab, 1)
+        column.addLayout(sheets)
+        self.source_status = label("Chưa quét nguồn", "muted", wrap=True)
+        column.addWidget(self.source_status)
 
-        source_detail = ttk.Frame(frame, style="Card.TFrame")
-        source_detail.grid(row=2, sticky="ew", pady=(6, 7))
-        source_detail.columnconfigure(1, weight=1)
-        ttk.Label(source_detail, text="Tab Sheet", style="Caption.TLabel").grid(row=0, column=0, padx=(0, 8), sticky="w")
-        self.source_tab = ttk.Combobox(source_detail, state="disabled", width=22)
-        self.source_tab.grid(row=0, column=1, sticky="ew")
-        self.source_tab.bind("<<ComboboxSelected>>", self.select_tab)
-        ttk.Label(source_detail, textvariable=self.source_status, style="Caption.TLabel", wraplength=478).grid(
-            row=1, column=0, columnspan=2, sticky="w", pady=(4, 0),
-        )
+        self.unit = QLineEdit(TEST_UNIT)
+        self.unit.setPlaceholderText("Nhập mã căn")
+        self.unit.returnPressed.connect(self.fetch)
+        self.read_button = button("Đọc dữ liệu", self.fetch)
+        unit_row = QHBoxLayout()
+        field(unit_row, "Mã căn", self.unit)
+        unit_row.addWidget(self.unit, 1)
+        unit_row.addWidget(self.read_button)
+        column.addLayout(unit_row)
+        column.addSpacing(4)
 
-        self.notebook = ttk.Notebook(frame)
-        self.notebook.grid(row=3, sticky="ew")
-        self.data_tab = ttk.Frame(self.notebook, style="Card.TFrame")
-        self.scan_tab = ttk.Frame(self.notebook, style="Card.TFrame")
-        history_tab = ttk.Frame(self.notebook, style="Card.TFrame")
-        self.notebook.add(self.data_tab, text="Dữ liệu căn")
-        self.notebook.add(self.scan_tab, text="Kiểm tra nguồn")
-        self.notebook.add(history_tab, text="Hoạt động")
-        self.table = self.build_table(self.data_tab, "Giá trị")
-        self.scan_table = self.build_table(self.scan_tab, "Kết quả")
-        for index, label in enumerate(FIELDS):
-            self.table.insert("", "end", iid=str(index), values=(label, "—"), tags=("alternate",) if index % 2 else ())
+        self.notebook = QTabWidget()
+        self.table = self.build_table("Giá trị")
+        self.scan_table = self.build_table("Kết quả")
+        self.projects_page = self.build_projects()
+        self.history = QPlainTextEdit()
+        self.history.setObjectName("Activity")
+        self.history.setReadOnly(True)
+        self.history.setAccessibleName("Nhật ký hoạt động")
+        self.notebook.addTab(self.table, "Dữ liệu căn")
+        self.notebook.addTab(self.projects_page, "Dự án")
+        self.notebook.addTab(self.scan_table, "Kiểm tra nguồn")
+        self.notebook.addTab(self.history, "Hoạt động")
+        column.addWidget(self.notebook, 1)
+        self.controls.extend((self.source_entry, scan, self.unit))
+        return panel
 
-        details = ttk.Frame(frame, style="Card.TFrame")
-        details.grid(row=4, sticky="ew", pady=(9, 0))
-        details.columnconfigure(0, weight=1)
-        details.columnconfigure(1, weight=1)
-        ttk.Label(details, text="Mô tả ngắn").grid(row=0, column=0, sticky="w")
-        ttk.Label(details, text="View").grid(row=0, column=1, sticky="w")
-        description_entry = ttk.Entry(details, textvariable=self.description, width=20)
-        description_entry.grid(row=1, column=0, sticky="ew", padx=(0, 8), pady=(4, 0))
-        view_entry = ttk.Entry(details, textvariable=self.view, width=20)
-        view_entry.grid(row=1, column=1, sticky="ew", pady=(4, 0))
-        preview_header = ttk.Frame(frame, style="Card.TFrame")
-        preview_header.grid(row=5, sticky="ew", pady=(10, 6))
-        ttk.Label(preview_header, text="Xem trước tin nhắn", style="Section.TLabel").pack(side="left")
-        photo_button = ttk.Button(preview_header, text="Chọn ảnh khác", command=self.choose_photo)
-        photo_button.pack(side="right")
-        self.photo_preview_button = ttk.Button(preview_header, text="Xem trước ảnh", command=self.preview_photos)
-        self.photo_preview_button.pack(side="right", padx=(8, 8))
-        self.controls += (description_entry, view_entry, photo_button)
-        preview_area = ttk.Frame(frame, style="Card.TFrame")
-        preview_area.grid(row=6, sticky="nsew")
-        self.preview = tk.Text(preview_area, height=6, wrap="word", background="#F0F5FD", foreground=INK,
-                               font=("Segoe UI", 11), relief="flat", padx=12, pady=10, cursor="xterm",
-                               highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT)
-        preview_scrollbar = ttk.Scrollbar(preview_area, command=self.preview.yview)
-        self.preview.configure(yscrollcommand=preview_scrollbar.set)
-        preview_scrollbar.pack(side="right", fill="y")
-        self.preview.pack(side="left", fill="both", expand=True)
-        self.preview.tag_configure("bold", font=("Segoe UI", 11, "bold"))
-        self.preview.tag_configure("#15a85f", foreground="#14733E")
-        self.preview.tag_configure("#db342e", foreground="#AA2924")
+    def build_projects(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(8, 8, 8, 8)
+        self.projects_status = label("Quét nguồn để xem trạng thái gửi của từng căn.", "muted", wrap=True)
+        self.projects_table = self.build_table("Mã căn", "Dự án / phân khu")
+        self.projects_table.setColumnCount(3)
+        self.projects_table.setHorizontalHeaderItem(2, QTableWidgetItem("Trạng thái / lý do"))
+        self.projects_table.setAccessibleName("Trạng thái gửi theo dự án và mã căn")
+        self.projects_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.projects_table.setWordWrap(True)
+        self.projects_table.verticalHeader().setMinimumSectionSize(31)
+        self.projects_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header = self.projects_table.horizontalHeader()
+        header.setMinimumSectionSize(90)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        header.resizeSection(0, 138)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.projects_table.itemSelectionChanged.connect(self.update_controls)
+        self.projects_table.cellActivated.connect(self.read_project_unit)
+        self.read_project_button = button("Đọc căn đã chọn", self.read_project_unit)
+        layout.addWidget(self.projects_status)
+        layout.addWidget(self.projects_table, 1)
+        layout.addWidget(self.read_project_button, alignment=Qt.AlignmentFlag.AlignRight)
+        return page
 
-        self.history = tk.Listbox(history_tab, height=5, font=("Segoe UI", 10), foreground=INK,
-                                  background=SURFACE, highlightthickness=1, highlightbackground=BORDER,
-                                  highlightcolor=ACCENT, relief="flat", activestyle="none")
-        scroll_y = ttk.Scrollbar(history_tab, command=self.history.yview)
-        scroll_x = ttk.Scrollbar(history_tab, orient="horizontal", command=self.history.xview)
-        self.history.configure(yscrollcommand=scroll_y.set, xscrollcommand=scroll_x.set)
-        scroll_x.pack(side="bottom", fill="x")
-        scroll_y.pack(side="right", fill="y")
-        self.history.pack(side="left", fill="both", expand=True)
+    def build_preview(self):
+        panel = QFrame()
+        panel.setProperty("panel", True)
+        column = QVBoxLayout(panel)
+        column.setContentsMargins(17, 14, 17, 16)
+        column.setSpacing(8)
+        column.addWidget(label("Xem trước tin nhắn", "section"))
 
-    def build_table(self, frame, value_heading):
-        table = ttk.Treeview(frame, columns=("field", "value"), show="headings", height=5)
-        table.heading("field", text="Thông tin", anchor="w")
-        table.heading("value", text=value_heading, anchor="w")
-        table.column("field", width=174, minwidth=140, stretch=False)
-        table.column("value", width=330, minwidth=170)
-        table.tag_configure("alternate", background="#F5F8FC")
-        scrollbar = ttk.Scrollbar(frame, command=table.yview)
-        table.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        table.pack(side="left", fill="both", expand=True)
+        self.group = QLineEdit(TEST_GROUP)
+        self.group.setPlaceholderText("Tên nhóm trên Zalo")
+        group_row = QHBoxLayout()
+        field(group_row, "Nhóm nhận", self.group)
+        group_row.addWidget(self.group, 1)
+        check = button("Kiểm tra nhóm", self.check_group)
+        group_row.addWidget(check)
+        column.addLayout(group_row)
+        self.group_status = label(UNCHECKED_GROUP, "muted", wrap=True)
+        column.addWidget(self.group_status)
+
+        self.description, self.view = QLineEdit(), QLineEdit()
+        form = QHBoxLayout()
+        for title, widget in (("Mô tả ngắn", self.description), ("View", self.view)):
+            entry = QVBoxLayout()
+            entry.setSpacing(4)
+            field(entry, title, widget)
+            entry.addWidget(widget)
+            form.addLayout(entry, 1)
+        column.addLayout(form)
+
+        self.preview = QTextBrowser()
+        self.preview.setObjectName("MessagePreview")
+        self.preview.setAccessibleName("Nội dung tin nhắn")
+        self.preview.setOpenLinks(False)
+        self.preview.document().setDocumentMargin(14)
+        column.addWidget(self.preview, 1)
+
+        self.all_photos = QCheckBox("Tất cả ảnh từ Drive")
+        self.all_photos.toggled.connect(self.photo_mode_changed)
+        column.addWidget(self.all_photos)
+        attachments = QHBoxLayout()
+        self.photo_preview_button = button("Xem trước ảnh", self.preview_photos)
+        photo = button("Chọn ảnh khác", self.choose_photo)
+        attachments.addWidget(self.photo_preview_button)
+        attachments.addWidget(photo)
+        attachments.addStretch(1)
+        column.addLayout(attachments)
+        self.controls.extend((self.group, check, self.description, self.view, self.all_photos, photo))
+        return panel
+
+    def build_footer(self):
+        footer = QFrame()
+        footer.setObjectName("Footer")
+        row = QHBoxLayout(footer)
+        row.setContentsMargins(24, 7, 24, 7)
+        self.status = label("Sẵn sàng", "muted", wrap=True)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setTextVisible(False)
+        self.progress.setFixedSize(52, 4)
+        self.progress.hide()
+        self.send_hint = label("", "sendHint", wrap=True)
+        self.send_hint.setMaximumWidth(250)
+        self.send_button = button("Gửi thông báo", self.send, "primary")
+        self.send_button.setMinimumWidth(148)
+        row.addWidget(self.status, 1)
+        row.addWidget(self.progress)
+        row.addWidget(self.send_hint)
+        row.addSpacing(6)
+        row.addWidget(self.send_button)
+        return footer
+
+    def build_table(self, value_heading, field_heading="Thông tin"):
+        table = QTableWidget(0, 2)
+        table.setHorizontalHeaderLabels((field_heading, value_heading))
+        table.setAlternatingRowColors(True)
+        table.setShowGrid(False)
+        table.setWordWrap(False)
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.verticalHeader().hide()
+        table.verticalHeader().setDefaultSectionSize(31)
+        table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        table.horizontalHeader().setMinimumSectionSize(128)
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         return table
 
+    def set_table_rows(self, table, rows):
+        table.setRowCount(len(rows))
+        for row, values in enumerate(rows):
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                item.setToolTip(escape(value))
+                table.setItem(row, column, item)
+
+    def show_project_units(self, units):
+        rows = [(unit.project or "Chưa rõ dự án", unit.unit, unit.reason or "Đủ điều kiện") for unit in units]
+        self.set_table_rows(self.projects_table, rows)
+        if not units:
+            self.projects_status.setText("Chưa tìm thấy dòng có mã căn trong nguồn này.")
+            return
+        projects = {unit.project.casefold() for unit in units if unit.project}
+        blocked = sum(bool(unit.reason) for unit in units)
+        self.projects_status.setText(
+            f"{len(projects)} dự án · {len(units) - blocked} dòng đủ điều kiện · {blocked} dòng bị chặn"
+        )
+        for row, unit in enumerate(units):
+            self.projects_table.item(row, 2).setForeground(QColor("#8C3D2A" if unit.reason else "#07594B"))
+
     def target(self):
-        return " ".join(self.group.get().split())
+        return " ".join(self.group.text().split())
 
     def target_changed(self, *_):
-        self.group_status.set(UNCHECKED_GROUP if self.target() else "Nhập tên nhóm nhận.")
+        self.group_status.setText(UNCHECKED_GROUP if self.target() else "Nhập tên nhóm nhận.")
         self.update_controls()
 
     def send_block_reason(self):
@@ -269,51 +375,56 @@ class NoticeWindow:
     def update_controls(self):
         busy = self.future is not None
         for control in self.controls:
-            control.state(["disabled" if busy else "!disabled"])
-        self.source_tab.configure(state="readonly" if self.source_tabs and not busy else "disabled")
-        can_read = self.source_report is not None and self.source_report.ready and not busy
-        self.read_button.state(["!disabled" if can_read else "disabled"])
-        self.photo_preview_button.state(["!disabled" if self.photos and not busy else "disabled"])
+            control.setEnabled(not busy)
+        self.source_tab.setEnabled(bool(self.source_tabs) and not busy)
+        self.read_button.setEnabled(bool(self.source_report and self.source_report.ready) and not busy)
+        selection = self.projects_table.selectionModel().selectedRows()
+        self.read_project_button.setEnabled(
+            self.read_button.isEnabled() and bool(selection) and self.source_report.notice_units[selection[0].row()].readable
+        )
+        self.photo_preview_button.setEnabled(bool(self.photos) and not busy)
         reason = self.send_block_reason()
-        self.send_hint.configure(text=reason)
-        self.send_button.state(["disabled" if reason else "!disabled"])
+        self.send_hint.setText(reason)
+        self.send_hint.setVisible(bool(reason))
+        self.send_button.setEnabled(not reason)
 
     def show_report(self, report):
         self.report = report
-        values = (report.unit, report.project, f"{report.area} m²", report.kind or "Chưa có trong nguồn", f"{report.price} VNĐ",
-                  report.stock_status, report.view or "Chưa có trong nguồn") if report else ("—",) * len(FIELDS)
-        for index, value in enumerate(values):
-            self.table.set(str(index), "value", value)
-        self.table.set("2", "field", report.area_label if report else FIELDS[2])
-        if self.table.exists("building_area"):
-            self.table.delete("building_area")
-        if report and report.building_area:
-            self.table.insert("", 3, iid="building_area", values=("Diện tích xây dựng", f"{report.building_area} m²"))
-        self.updated.set(datetime.now(VIETNAM_TIME).strftime("Đã đọc lúc %H:%M:%S") if report else "Chưa đọc dữ liệu")
+        if report:
+            rows = [
+                ("Mã căn", report.unit),
+                ("Phân khu", report.project),
+                (report.area_label, f"{report.area} m²"),
+                ("Loại hình", report.kind or "Chưa có trong nguồn"),
+                ("Giá trước VAT", f"{report.price} VNĐ"),
+                ("Kiểm tra giỏ", report.stock_status),
+                ("View", report.view or "Chưa có trong nguồn"),
+            ]
+            if report.building_area:
+                rows.insert(3, ("Diện tích xây dựng", f"{report.building_area} m²"))
+        else:
+            rows = [(field_name, "—") for field_name in FIELDS]
+        self.set_table_rows(self.table, rows)
+        self.updated.setText(datetime.now(VIETNAM_TIME).strftime("Đã đọc lúc %H:%M:%S") if report else "Chưa đọc dữ liệu")
         self.render_preview()
         self.update_controls()
 
     def render_preview(self, *_):
-        self.preview.configure(state="normal")
-        self.preview.delete("1.0", "end")
-        if self.report:
-            if not self.report.send_allowed:
-                self.preview.insert("end", f"Chỉ xem dữ liệu · {self.report.stock_status}\n\n", "bold")
-            template = format_notice(self.report, self.description.get(), self.view.get())
-            for index, line in enumerate(template.lines):
-                if index:
-                    self.preview.insert("end", "\n")
-                for run in line:
-                    self.preview.insert("end", run.text, tuple(tag for tag in ("bold" if run.bold else "", run.color) if tag))
-        else:
-            self.preview.insert("1.0", "Chọn Đọc dữ liệu để xem nội dung sẽ gửi.")
-        self.preview.configure(state="disabled")
+        if not self.report:
+            self.preview.setHtml('<p style="color:#4B645B">Chọn <b>Đọc dữ liệu</b> để xem nội dung sẽ gửi.</p>')
+            return
+        template = format_notice(self.report, self.description.text(), self.view.text())
+        message = template.html.replace("#15a85f", "#14733E").replace("#db342e", "#AA2924")
+        message = message.replace("<p><br></p>", "<p>&nbsp;</p>")
+        warning = "" if self.report.send_allowed else (
+            f'<p style="color:#794B18"><b>Chỉ xem dữ liệu · {escape(self.report.stock_status)}</b></p>'
+        )
+        self.preview.setHtml(f"<style>p {{ margin: 0 0 3px; }}</style>{warning}{message}")
 
     def log(self, detail):
-        self.status.set(detail)
+        self.status.setText(detail)
         timestamp = datetime.now(VIETNAM_TIME).strftime("%H:%M:%S")
-        self.history.insert("end", f"{timestamp}  {detail}")
-        self.history.see("end")
+        self.history.appendPlainText(f"{timestamp}  {detail}")
 
     def start(self, status, work, finished, on_failure=None):
         if self.future is not None:
@@ -321,23 +432,21 @@ class NoticeWindow:
         self.log(status)
         self.future = self.executor.submit(work)
         self.update_controls()
-        self.progress.grid()
-        self.progress.start(12)
+        self.progress.show()
 
         def poll():
             if not self.future.done():
-                self.root.after(75, poll)
+                QTimer.singleShot(75, self, poll)
                 return
             future, self.future = self.future, None
-            self.progress.stop()
-            self.progress.grid_remove()
+            self.progress.hide()
             self.update_controls()
             try:
                 result = future.result()
             except Exception as error:
                 if isinstance(error, ZaloLoginRequired):
-                    self.account_name.set("—")
-                    self.account_status.set("Cần đăng nhập bằng QR")
+                    self.account_name.setText("—")
+                    self.account_status.setText("Cần đăng nhập bằng QR")
                     self.target_changed()
                 if on_failure:
                     on_failure(error)
@@ -346,24 +455,24 @@ class NoticeWindow:
             else:
                 finished(result)
 
-        self.root.after(75, poll)
+        QTimer.singleShot(75, self, poll)
 
     def choose_photo(self):
-        filenames = filedialog.askopenfilenames(
-            title="Chọn ảnh của căn", filetypes=[("Tệp ảnh", "*.png *.jpg *.jpeg *.webp")], parent=self.root,
+        filenames, _ = QFileDialog.getOpenFileNames(
+            self, "Chọn ảnh của căn", filter="Tệp ảnh (*.png *.jpg *.jpeg *.webp)",
         )
         if not filenames:
             return
         try:
             photos = tuple(validate_photo(filename) for filename in filenames)
         except (OSError, ValueError) as error:
-            messagebox.showerror("Chọn ảnh", str(error), parent=self.root)
+            QMessageBox.critical(self, "Chọn ảnh", str(error))
             return
         self.set_photos(photos)
 
     def set_photos(self, photos=(), from_drive=False):
         self.photos, self.photo_from_drive = photos, from_drive
-        self.photo_preview_button.configure(text=f"Xem trước ảnh ({len(photos)})" if photos else "Xem trước ảnh")
+        self.photo_preview_button.setText(f"Xem trước ảnh ({len(photos)})" if photos else "Xem trước ảnh")
         self.update_controls()
 
     def preview_photos(self):
@@ -371,64 +480,57 @@ class NoticeWindow:
         if not photos or self.future is not None:
             return
         try:
-            from PIL import Image, ImageOps, ImageTk
+            from PIL import Image, ImageOps
+            from PIL.ImageQt import ImageQt
         except ImportError:
-            messagebox.showerror("Xem trước ảnh", "Cài Pillow bằng python -m pip install -r requirements.txt.",
-                                 parent=self.root)
+            QMessageBox.critical(self, "Xem trước ảnh", "Cài Pillow bằng python -m pip install -r requirements.txt.")
             return
 
-        window = tk.Toplevel(self.root)
-        window.title(f"Xem trước ảnh · {self.report.unit}" if self.report else "Xem trước ảnh")
-        window.transient(self.root)
-        window.resizable(False, False)
-        width = min(900, window.winfo_screenwidth() - 80)
-        height = min(680, window.winfo_screenheight() - 175)
-        frame = ttk.Frame(window, padding=12, style="Card.TFrame")
-        frame.pack(fill="both", expand=True)
-        viewport = ttk.Frame(frame, width=width, height=height, style="Card.TFrame")
-        viewport.pack()
-        viewport.pack_propagate(False)
-        picture = ttk.Label(viewport, anchor="center", background="#F0F5FD")
-        picture.pack(fill="both", expand=True)
-        caption = ttk.Label(frame, style="Caption.TLabel", anchor="center", wraplength=width)
-        caption.pack(fill="x", pady=(8, 6))
-        navigation = ttk.Frame(frame, style="Card.TFrame")
-        navigation.pack(fill="x")
-        previous = ttk.Button(navigation, text="Ảnh trước", command=lambda: show(index - 1))
-        previous.pack(side="left")
-        following = ttk.Button(navigation, text="Ảnh tiếp", command=lambda: show(index + 1))
-        following.pack(side="left", padx=(8, 0))
-        ttk.Button(navigation, text="Đóng", command=window.destroy).pack(side="right")
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Xem trước ảnh · {self.report.unit}" if self.report else "Xem trước ảnh")
+        screen = self.screen().availableGeometry()
+        width, height = min(900, screen.width() - 80), min(680, screen.height() - 170)
+        layout = QVBoxLayout(dialog)
+        picture = label()
+        picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        picture.setStyleSheet("background: #EEF3F0; border-radius: 6px;")
+        picture.setFixedSize(width, height)
+        layout.addWidget(picture)
+        caption = label("", "muted", wrap=True)
+        caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(caption)
 
-        index, photo_image = 0, None
+        index = 0
 
         def show(position):
-            nonlocal index, photo_image
+            nonlocal index
             if not 0 <= position < len(photos):
                 return
             index = position
             path = photos[index]
-            caption.configure(text=f"Ảnh {index + 1}/{len(photos)} · {path.name}")
-            previous.state(["!disabled" if index else "disabled"])
-            following.state(["!disabled" if index + 1 < len(photos) else "disabled"])
+            caption.setText(f"Ảnh {index + 1}/{len(photos)} · {path.name}")
+            previous.setEnabled(index > 0)
+            following.setEnabled(index + 1 < len(photos))
             try:
                 with Image.open(path, formats=("PNG", "JPEG", "WEBP")) as source:
                     ImageOps.exif_transpose(source, in_place=True)
                     source.thumbnail((width, height), Image.Resampling.LANCZOS)
-                    photo_image = ImageTk.PhotoImage(source, master=window)
+                    picture.setPixmap(QPixmap.fromImage(ImageQt(source)))
             except (OSError, ValueError, Image.DecompressionBombError):
-                photo_image = None
-                picture.configure(image="", text="Không mở được ảnh này.")
-            else:
-                picture.configure(image=photo_image, text="")
+                picture.setText("Không mở được ảnh này.")
 
-        window.bind("<Left>", lambda _: show(index - 1))
-        window.bind("<Right>", lambda _: show(index + 1))
-        window.bind("<Escape>", lambda _: window.destroy())
+        navigation = QHBoxLayout()
+        previous = button("Ảnh trước", lambda: show(index - 1))
+        following = button("Ảnh tiếp", lambda: show(index + 1))
+        navigation.addWidget(previous)
+        navigation.addWidget(following)
+        navigation.addStretch(1)
+        navigation.addWidget(button("Đóng", dialog.reject))
+        layout.addLayout(navigation)
+        QShortcut(QKeySequence(Qt.Key.Key_Left), dialog).activated.connect(lambda: show(index - 1))
+        QShortcut(QKeySequence(Qt.Key.Key_Right), dialog).activated.connect(lambda: show(index + 1))
         show(0)
-        window.wait_visibility()
-        window.grab_set()
-        window.focus_set()
+        dialog.exec()
 
     def photo_mode_changed(self):
         if self.report:
@@ -438,68 +540,112 @@ class NoticeWindow:
     def unit_changed(self, *_):
         self.set_photos()
         self.show_report(None)
-        self.description.set("")
-        self.view.set("")
+        self.description.clear()
+        self.view.clear()
+
+    def refresh_source_history(self):
+        urls = ()
+        try:
+            if SOURCE_HISTORY.is_file():
+                with closing(sqlite3.connect(SOURCE_HISTORY)) as history:
+                    urls = tuple(url for url, in history.execute("SELECT url FROM scanned_sources ORDER BY id DESC"))
+        except (OSError, sqlite3.Error) as error:
+            self.log(f"Không đọc được lịch sử nguồn · {error}")
+            return
+        current = self.source_entry.currentText()
+        editor = self.source_entry.lineEdit()
+        cursor_position = editor.cursorPosition()
+        with QSignalBlocker(self.source_entry):
+            self.source_entry.clear()
+            self.source_entry.addItems(urls)
+            self.source_entry.setCurrentIndex(self.source_entry.findText(current))
+            self.source_entry.setEditText(current)
+            editor.setCursorPosition(cursor_position)
 
     def source_changed(self, *_):
         self.source_report = None
         self.source_tabs = ()
-        self.source_tab.configure(values=())
-        self.source_tab.set("")
-        self.source_status.set("Chưa quét nguồn")
-        self.scan_table.delete(*self.scan_table.get_children())
+        self.source_tab.clear()
+        self.source_status.setText("Chưa quét nguồn")
+        self.scan_table.setRowCount(0)
+        self.projects_table.setRowCount(0)
+        self.projects_status.setText("Quét nguồn để xem trạng thái gửi của từng căn.")
         self.unit_changed()
 
-    def select_tab(self, _event):
-        index = self.source_tab.current()
+    def select_tab(self, index):
         if 0 <= index < len(self.source_tabs):
             self.inspect_source(self.source_tabs[index].gid)
 
     def inspect_source(self, gid=None):
         if self.future is not None:
             return
-        url = self.source.get().strip()
+        url = self.source_entry.currentText().strip()
         if not url:
             self.log("Nhập URL nguồn dữ liệu trước khi quét.")
             return
+        self.source_entry.lineEdit().setCursorPosition(0)
         self.source_report = None
         self.unit_changed()
-        self.scan_table.delete(*self.scan_table.get_children())
-        self.source_status.set("Đang quét, chưa có kết quả…")
-        self.notebook.select(self.scan_tab)
+        self.scan_table.setRowCount(0)
+        self.projects_table.setRowCount(0)
+        self.projects_status.setText("Đang kiểm tra các căn trong nguồn…")
+        self.source_status.setText("Đang quét, chưa có kết quả…")
+        self.notebook.setCurrentWidget(self.scan_table)
 
         def finished(result):
             self.source_report = result
             self.source_tabs = result.tabs
-            self.source_tab.configure(values=[tab.name for tab in result.tabs])
-            for index, tab in enumerate(result.tabs):
-                if tab.gid == result.selected_gid:
-                    self.source_tab.current(index)
-                    break
-            for index, values in enumerate(result.checks):
-                self.scan_table.insert("", "end", values=values, tags=("alternate",) if index % 2 else ())
-            self.source_status.set(result.summary)
+            self.source_tab.clear()
+            self.source_tab.addItems([tab.name for tab in result.tabs])
+            self.source_tab.setCurrentIndex(next(
+                (index for index, tab in enumerate(result.tabs) if tab.gid == result.selected_gid), -1
+            ))
+            self.set_table_rows(self.scan_table, result.checks)
+            self.show_project_units(result.notice_units)
+            if result.notice_units:
+                self.notebook.setCurrentWidget(self.projects_page)
+            self.source_status.setText(result.summary)
             self.log(f"{result.title} · {result.summary}")
             self.update_controls()
+            try:
+                SOURCE_HISTORY.parent.mkdir(parents=True, exist_ok=True)
+                with closing(sqlite3.connect(SOURCE_HISTORY)) as history, history:
+                    history.execute(
+                        "CREATE TABLE IF NOT EXISTS scanned_sources (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE)"
+                    )
+                    history.execute("INSERT OR REPLACE INTO scanned_sources (url) VALUES (?)", (url,))
+            except (OSError, sqlite3.Error) as error:
+                self.log(f"Đã quét nguồn nhưng không lưu được lịch sử · {error}")
 
-        self.start("Đang kiểm tra quyền đọc và cấu trúc nguồn…", lambda: scan_source(url, gid), finished,
-                   lambda error: self.source_status.set(str(error)))
+        def on_failure(error):
+            self.source_status.setText(str(error))
+            self.projects_status.setText("Chưa đọc được nguồn. Kiểm tra đường dẫn và quét lại.")
+
+        self.start("Đang kiểm tra quyền đọc và cấu trúc nguồn…",
+                   lambda: scan_source(url, gid, notice_units=assess_notice_units), finished, on_failure)
+
+    def read_project_unit(self):
+        if not self.read_project_button.isEnabled():
+            return
+        row = self.projects_table.selectionModel().selectedRows()[0].row()
+        self.unit.setText(self.projects_table.item(row, 1).text())
+        self.fetch()
 
     def refresh_account(self, login=False):
         if self.future is not None:
             return
-        self.account_status.set("Đang kiểm tra phiên…")
+        self.account_status.setText("Đang kiểm tra phiên…")
 
         def finished(name):
-            self.account_name.set(name or "Chưa đọc được tên")
+            self.account_name.setText(name or "Chưa đọc được tên")
             timestamp = datetime.now(VIETNAM_TIME).strftime("%H:%M")
-            self.account_status.set(f"Đã đăng nhập · Kiểm tra lúc {timestamp}")
+            self.account_status.setText(f"Đã đăng nhập · Kiểm tra lúc {timestamp}")
             self.log("Đã xác nhận phiên Zalo đang đăng nhập.")
 
         def on_failure(error):
-            self.account_name.set("—")
+            self.account_name.setText("—")
             if not isinstance(error, ZaloLoginRequired):
-                self.account_status.set("Chưa xác minh được phiên")
+                self.account_status.setText("Chưa xác minh được phiên")
 
         status = "Đang mở Chrome để quét QR…" if login else "Đang kiểm tra phiên Zalo đã lưu…"
         self.start(status, lambda: run_zalo(login=login, account_info=True), finished, on_failure)
@@ -516,16 +662,16 @@ class NoticeWindow:
         self.target_changed()
 
         def finished(status):
-            self.group_status.set("Đã xác nhận bằng phiên Zalo trên máy.")
+            self.group_status.setText("Đã xác nhận bằng phiên Zalo trên máy.")
             self.log(status)
             self.update_controls()
 
         self.start(f"Đang kiểm tra nhóm “{group}”…", lambda: run_zalo(group=group), finished)
 
     def fetch(self):
-        unit = self.unit.get().strip().upper()
+        unit = self.unit.text().strip().upper()
         source = self.source_report
-        url = self.source.get().strip()
+        url = self.source_entry.currentText().strip()
         if self.future is not None:
             return
         if not unit:
@@ -535,7 +681,7 @@ class NoticeWindow:
             self.log("Quét nguồn và chọn tab có mã căn, dự án, diện tích và giá trước VAT.")
             return
         manual = () if self.photo_from_drive else self.photos
-        all_photos = self.all_photos.get()
+        all_photos = self.all_photos.isChecked()
         if not manual:
             self.set_photos()
         self.show_report(None)
@@ -553,7 +699,7 @@ class NoticeWindow:
         def finished(result):
             report, photos, photo_status = result
             self.show_report(report)
-            self.notebook.select(self.data_tab)
+            self.notebook.setCurrentWidget(self.table)
             if photos:
                 self.set_photos(photos, from_drive=True)
             status = report.stock_status if report.send_allowed else f"Chỉ xem dữ liệu · {report.stock_status}"
@@ -567,13 +713,17 @@ class NoticeWindow:
         photos = self.photos
         if self.send_block_reason():
             return
-        source, description, view = self.source_report, self.description.get(), self.view.get()
-        url = self.source.get().strip()
-        if not messagebox.askyesno(
-            "Xác nhận gửi",
-            f"Gửi tin và {len(photos)} ảnh của căn {report.unit} vào nhóm “{group}”?",
-            detail=f"{report.price} VNĐ trước VAT", default=messagebox.NO, parent=self.root,
-        ):
+        source, description, view = self.source_report, self.description.text(), self.view.text()
+        url = self.source_entry.currentText().strip()
+        confirmation = QMessageBox(QMessageBox.Icon.Question, "Xác nhận gửi", "", parent=self)
+        confirmation.setTextFormat(Qt.TextFormat.PlainText)
+        confirmation.setText(f"Gửi tin và {len(photos)} ảnh của căn {report.unit} vào nhóm “{group}”?")
+        confirmation.setInformativeText(f"{report.price} VNĐ trước VAT")
+        confirmation.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        confirmation.button(QMessageBox.StandardButton.Yes).setText("Gửi")
+        confirmation.button(QMessageBox.StandardButton.No).setText("Hủy")
+        confirmation.setDefaultButton(QMessageBox.StandardButton.No)
+        if confirmation.exec() != QMessageBox.StandardButton.Yes:
             return
 
         def work():
@@ -588,7 +738,7 @@ class NoticeWindow:
             fresh, status = result
             self.show_report(fresh)
             if status:
-                self.group_status.set("Đã xác nhận nhóm khi gửi.")
+                self.group_status.setText("Đã xác nhận nhóm khi gửi.")
                 self.log(status)
             else:
                 if self.photo_from_drive:
@@ -601,16 +751,24 @@ class NoticeWindow:
 
         self.start(f"Đang cập nhật dữ liệu và gửi vào “{group}”…", work, finished, on_failure)
 
-    def close(self):
+    def closeEvent(self, event):
         if self.future is not None:
-            self.status.set("Đang thực hiện thao tác. Chờ kết quả trước khi đóng cửa sổ.")
+            self.status.setText("Đang thực hiện thao tác. Chờ kết quả trước khi đóng cửa sổ.")
+            event.ignore()
             return
         self.executor.shutdown(wait=False)
-        self.downloads.cleanup()
-        self.root.destroy()
+        try:
+            self.downloads.cleanup()
+        except OSError as error:
+            self.log(f"Không dọn được ảnh tạm · {error}")
+        event.accept()
+
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
-    NoticeWindow(root)
-    root.mainloop()
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    window = NoticeWindow()
+    window.show()
+    sys.exit(app.exec())

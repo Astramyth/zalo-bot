@@ -34,6 +34,14 @@ class SheetTab:
 
 
 @dataclass(frozen=True)
+class NoticeUnit:
+    project: str
+    unit: str
+    reason: str
+    readable: bool = True
+
+
+@dataclass(frozen=True)
 class SourceScan:
     title: str
     summary: str
@@ -41,6 +49,7 @@ class SourceScan:
     tabs: tuple = ()
     selected_gid: str | None = None
     ready: bool = False
+    notice_units: tuple[NoticeUnit, ...] = ()
 
 
 def clean_text(value):
@@ -151,7 +160,7 @@ def inventory_rows(doc):
     return best_headers, best_columns, inventory
 
 
-def check_inventory(doc, title, tabs=(), gid=None):
+def check_inventory(doc, title, tabs=(), gid=None, *, notice_units=None):
     headers, columns, rows = inventory_rows(doc)
     if not columns:
         return SourceScan(title, "Đọc được trang. Chưa tìm thấy bảng theo mã căn.",
@@ -181,10 +190,11 @@ def check_inventory(doc, title, tabs=(), gid=None):
         complete = sum(len(row) > max(fields) and all(row[index].get_text(strip=True) for index in fields)
                        for row in rows)
         summary += f" · {complete}/{len(rows)} dòng đủ trường cơ bản"
-    return SourceScan(title, summary, tuple(checks), tabs, gid, complete > 0)
+    units = notice_units(doc, headers, columns, rows) if rows and notice_units else ()
+    return SourceScan(title, summary, tuple(checks), tabs, gid, complete > 0, units)
 
 
-def scan_source(url, selected_gid=None):
+def scan_source(url, selected_gid=None, *, notice_units=None):
     sheet = spreadsheet_link(url)
     if sheet:
         base, link_gid = sheet
@@ -196,7 +206,8 @@ def scan_source(url, selected_gid=None):
         tab = next((tab for tab in tabs if tab.gid == gid), None)
         if not tab:
             raise ValueError("Tab trên link không có trong danh sách tab công khai của workbook.")
-        return check_inventory(BeautifulSoup(sheet_page(base, gid), "html.parser"), tab.name, tabs, gid)
+        return check_inventory(BeautifulSoup(sheet_page(base, gid), "html.parser"), tab.name, tabs, gid,
+                               notice_units=notice_units)
 
     drive = drive_item(url)
     if drive and drive.kind == "folder":
@@ -207,8 +218,8 @@ def scan_source(url, selected_gid=None):
 
     doc = BeautifulSoup(read_html(url), "html.parser")
     title = clean_text(doc.title.get_text()) if doc.title else urlsplit(url).hostname or "Trang web"
-    inventory = check_inventory(doc, title)
-    if not inventory.ready and doc.find("iframe", src=True) and "360" in title:
+    inventory = check_inventory(doc, title, notice_units=notice_units)
+    if not inventory.ready and not inventory.notice_units and doc.find("iframe", src=True) and "360" in title:
         return SourceScan(title, "Đọc được trang tour 360. Không thấy bảng dữ liệu theo mã căn.", inventory.checks)
     return inventory
 

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
 from daily_notice import build_notice, format_notice, parse_shop, require_send_allowed
-from data_sources import public_url, scan_source
+from data_sources import SourceScan, public_url, scan_source
 from project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
 from zalo_web import send_notice, validate_photo
 
@@ -37,6 +37,116 @@ def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
 
 
 class DailyNoticeTest(unittest.TestCase):
+    def test_scan_lists_eligible_and_blocked_units_on_the_selected_tab(self):
+        from daily_notice import assess_notice_units
+
+        html = shop_sheet()
+        row = html[html.rfind("<tr>"):html.index("</table>")]
+        other = row.replace("BE601.S03", "OS204.07").replace("Beverly", "The Opus One")
+        sold = row.replace("BE601.S03", "BE601.S04").replace("Beverly", "Glory Heights")
+        sold = sold.replace('class="available"', 'class="sold"')
+        invalid = row.replace("BE601.S03", "BE601.S05").replace("14.554.320.275", "Chờ duyệt")
+        missing_kind = row.replace("BE601.S03", "BE601.S06").replace("<td>Shop</td>", "<td></td>")
+        duplicate = row.replace("BE601.S03", "BE601.S07")
+        sheet = html.replace("</table>", other + sold + invalid + missing_kind + duplicate + duplicate.lower() + "</table>")
+        index = 'items.push({name: "Mặc định", gid: "42"}); items.push({name: "Khác", gid: "43"});'
+        url = "https://docs.google.com/spreadsheets/d/example/edit#gid=42"
+
+        with patch("data_sources.read_html", side_effect=[index, sheet, index, shop_sheet("sold")]) as read:
+            default = scan_source(url, notice_units=assess_notice_units)
+            other_tab = scan_source(url, "43", notice_units=assess_notice_units)
+
+        expected = [
+            ("Beverly", "BE601.S03", "", True),
+            ("Beverly", "BE601.S05", "Giá trước VAT của BE601.S05 không hợp lệ.", False),
+            ("Beverly", "BE601.S06", "Thiếu loại căn", True),
+            ("Beverly", "BE601.S07", "Mã căn trùng (2 dòng)", False),
+            ("beverly", "BE601.S07", "Mã căn trùng (2 dòng)", False),
+            ("Glory Heights", "BE601.S04", "Đã bán", True),
+            ("The Opus One", "OS204.07", "", True),
+        ]
+        self.assertEqual([(item.project, item.unit, item.reason, item.readable) for item in default.notice_units], expected)
+        self.assertEqual([item.reason for item in other_tab.notice_units], ["Đã bán"])
+        self.assertTrue(other_tab.ready)
+        self.assertEqual(read.call_count, 4)
+
+    def test_scan_lists_blocked_units_even_when_no_row_can_be_read(self):
+        from daily_notice import assess_notice_units
+
+        html = shop_sheet().replace("Giá bán chưa VAT. KPBT", "Giá bán")
+        with patch("data_sources.read_html", return_value=html):
+            result = scan_source("https://example.com/inventory", notice_units=assess_notice_units)
+
+        self.assertFalse(result.ready)
+        self.assertEqual([(item.project, item.reason, item.readable) for item in result.notice_units],
+                         [("Beverly", "Thiếu cột Giá trước VAT", False)])
+
+    def test_gui_reuses_recent_successful_sources_after_reopening(self):
+        from PySide6.QtWidgets import QApplication
+        from daily_notice_gui import NoticeWindow
+        from data_sources import NoticeUnit
+
+        app = QApplication.instance() or QApplication([])
+        shop = "https://example.com/inventory"
+        folder = "https://example.com/photos"
+        failed = "https://example.com/private"
+        readable = SourceScan("Nguồn", "Đọc được nguồn", (), ready=True, notice_units=(
+            NoticeUnit("Beverly", "BE601.S04", ""),
+            NoticeUnit("Glory Heights", "GH624.02", "Đã bán"),
+            NoticeUnit("The Opus One", "OS204.07", "Mã căn trùng (2 dòng)", readable=False),
+        ))
+        history_path = Path(__file__).with_name(f"test-source-history-{uuid4().hex}.sqlite3")
+        self.addCleanup(history_path.unlink, missing_ok=True)
+
+        def run_scan(_status, work, finished, on_failure):
+            try:
+                result = work()
+            except ValueError as error:
+                on_failure(error)
+            else:
+                finished(result)
+
+        with (
+            patch("daily_notice_gui.SOURCE_HISTORY", history_path),
+            patch("daily_notice_gui.TemporaryDirectory"),
+            patch.object(NoticeWindow, "refresh_account"),
+            patch("daily_notice_gui.scan_source", side_effect=[readable, readable, ValueError("Denied"), readable]),
+        ):
+            window = NoticeWindow()
+            try:
+                self.assertEqual(window.source_entry.count(), 0)
+                with patch.object(window, "start", side_effect=run_scan):
+                    for url in (shop, folder, failed, f" {shop} "):
+                        window.source_entry.setEditText(url)
+                        window.inspect_source()
+                self.assertIs(window.notebook.currentWidget(), window.projects_page)
+                self.assertEqual(window.projects_table.item(0, 0).text(), "Beverly")
+                self.assertEqual(window.projects_table.item(1, 2).text(), "Đã bán")
+                self.assertIn("2 dòng bị chặn", window.projects_status.text())
+                window.projects_table.selectRow(2)
+                self.assertFalse(window.read_project_button.isEnabled())
+                window.projects_table.selectRow(1)
+                with patch.object(window, "fetch") as fetch:
+                    window.read_project_button.click()
+                self.assertEqual(window.unit.text(), "GH624.02")
+                fetch.assert_called_once_with()
+                window.source_entry.setEditText(folder)
+                self.assertEqual(window.projects_table.rowCount(), 0)
+            finally:
+                window.close()
+
+            window = NoticeWindow()
+            try:
+                app.processEvents()
+                self.assertEqual([window.source_entry.itemText(index) for index in range(window.source_entry.count())],
+                                 [shop, folder])
+                window.source_report = readable
+                window.source_entry.setCurrentIndex(1)
+                self.assertEqual(window.source_entry.currentText(), folder)
+                self.assertIsNone(window.source_report)
+            finally:
+                window.close()
+
     def test_exposes_the_source_fields_used_in_the_preview(self):
         report = parse_shop(shop_sheet(), "be601.s03")
         self.assertEqual(

@@ -1,3 +1,4 @@
 beautifulsoup4>=4.12,<5
 Pillow>=12,<14
 playwright>=1.50,<2
+PySide6-Essentials>=6.8,<7

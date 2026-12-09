@@ -1,6 +1,7 @@
 import argparse
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from html import escape
 from tempfile import TemporaryDirectory
@@ -8,7 +9,7 @@ from urllib.error import URLError
 
 from bs4 import BeautifulSoup
 
-from data_sources import FIELDS, READ_FIELDS, clean_text, inventory_rows, read_inventory, scan_source
+from data_sources import FIELDS, READ_FIELDS, NoticeUnit, clean_text, inventory_rows, read_inventory, scan_source
 from project_photos import DriveItem, drive_item, fetch_project_photos
 from zalo_web import run_zalo
 
@@ -133,12 +134,17 @@ def parse_shop(html, unit_code, source=DEFAULT_SOURCE):
     if missing:
         raise ValueError(f"Nguồn {source} thiếu cột {', '.join(missing)}.")
 
-    def value(cell):
-        return clean_text(cell.get_text(" ", strip=True))
-
-    matching = [cells for cells in rows if value(cells[indexes["unit"]]).upper() == unit_code]
+    matching = [cells for cells in rows if cell_text(cells[indexes["unit"]]).upper() == unit_code]
     if len(matching) != 1:
         raise ValueError(f"Phải tìm được đúng một dòng cho mã căn {unit_code}.")
+    return parse_shop_row(matching[0], unit_code, headers, indexes, shop_stock_colors(sheet), source)
+
+
+def cell_text(cell):
+    return clean_text(cell.get_text(" ", strip=True))
+
+
+def shop_stock_colors(sheet):
     styles = "\n".join(style.get_text() for style in sheet.find_all("style"))
     colors = dict(re.findall(
         r"\.([\w-]+)\s*\{[^}]*?background-color\s*:\s*(#[0-9a-fA-F]{6})\b", styles
@@ -149,14 +155,18 @@ def parse_shop(html, unit_code, source=DEFAULT_SOURCE):
 
     blocked_colors = {"#ff0000": "Đã bán", "#ffff00": "Đang lock", "#ffffff": "Check Admin"}
     for cell in sheet.find_all("td"):
-        if value(cell).casefold() in {"đã bán", "đang lock", "check admin"} and background(cell):
-            blocked_colors[background(cell)] = value(cell)
+        text = cell_text(cell)
+        if text.casefold() in {"đã bán", "đang lock", "check admin"} and background(cell):
+            blocked_colors[background(cell)] = text
+    return background, blocked_colors
 
-    cells = matching[0]
+
+def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
+    background, blocked_colors = stock_colors
 
     def field(key):
         index = indexes.get(key, len(cells))
-        return value(cells[index]) if index < len(cells) else ""
+        return cell_text(cells[index]) if index < len(cells) else ""
 
     stock_column = indexes.get("stock")
     if stock_column is None or stock_column >= len(cells):
@@ -190,6 +200,34 @@ def parse_shop(html, unit_code, source=DEFAULT_SOURCE):
     area_label = "Diện tích tim tường" if "tim" in area_header else ("Diện tích đất" if "đất" in area_header else "Diện tích")
     return ShopNotice(unit_code, project, area, unit_type, price, photo_link, area_label, field("view"), status,
                       eligible and bool(unit_type), building_area)
+
+
+def assess_notice_units(sheet, headers, indexes, rows):
+    codes = [cell_text(cells[indexes["unit"]]).upper() for cells in rows]
+    occurrences = Counter(codes)
+    missing = [FIELDS[key][0] for key in READ_FIELDS if key not in indexes]
+    stock_colors = shop_stock_colors(sheet) if not missing else None
+    project_index = indexes.get("project", -1)
+    units = []
+    for code, cells in zip(codes, rows):
+        project = cell_text(cells[project_index]) if 0 <= project_index < len(cells) else ""
+        if occurrences[code] > 1:
+            units.append(NoticeUnit(project, code, f"Mã căn trùng ({occurrences[code]} dòng)", readable=False))
+            continue
+        if missing:
+            units.append(NoticeUnit(project, code, f"Thiếu cột {', '.join(missing)}", readable=False))
+            continue
+
+        try:
+            report = parse_shop_row(cells, code, headers, indexes, stock_colors, "đã chọn")
+        except ValueError as error:
+            units.append(NoticeUnit(project, code, str(error), readable=False))
+            continue
+        reason = ""
+        if not report.send_allowed:
+            reason = report.stock_status if report.kind else "Thiếu loại căn"
+        units.append(NoticeUnit(project, code, reason))
+    return tuple(sorted(units, key=lambda unit: (unit.project.casefold(), unit.unit)))
 
 
 def build_notice(html, unit_code):

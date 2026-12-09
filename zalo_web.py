@@ -1,0 +1,115 @@
+import re
+from pathlib import Path
+
+from project_photos import validate_photo
+
+
+DATA_DIR = Path(__file__).resolve().parent / ".zalo-bot"
+ZALO_HOME = "https://chat.zalo.me/"
+
+
+def select_group(page, group, expect):
+    rows = page.locator(".msg-item:visible").filter(has=page.get_by_text(group, exact=True))
+    try:
+        expect(rows).to_have_count(1, timeout=10000)
+    except AssertionError as error:
+        raise RuntimeError(f"Không thấy đúng một nhóm “{group}” trong danh sách chat. Kiểm tra tên hoặc ghim nhóm.") from error
+    rows.get_by_text(group, exact=True).click()
+
+    # shortcut: verify the title and member label in Zalo Web's header until there's a supported chat API for this sender.
+    header = page.locator("header:visible, [id*='header' i]:visible, [class*='header' i]:visible").filter(
+        has_text=re.compile(r"\b(?:thành viên|members?)\b", re.IGNORECASE)
+    )
+    title = header.get_by_text(group, exact=True)
+    try:
+        expect(title).to_be_visible(timeout=10000)
+    except AssertionError as error:
+        raise RuntimeError(f"Không xác nhận được tiêu đề và thành viên của nhóm “{group}” sau khi mở.") from error
+
+
+def run_zalo(group="", login=False, template=None, photo=None, unit_code=""):
+    unit_code = unit_code.strip().upper()
+    if template is not None and not unit_code:
+        raise ValueError("Cần mã căn trước khi gửi.")
+    if template is not None:
+        photo = validate_photo(photo)
+    try:
+        from playwright.sync_api import Error, TimeoutError, expect, sync_playwright
+    except ImportError as error:
+        raise RuntimeError("Cài Playwright bằng python -m pip install -r requirements.txt.") from error
+
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch_persistent_context(
+                DATA_DIR / "chrome", channel="chrome", headless=not login,
+                viewport={"width": 1440, "height": 900},
+            )
+            try:
+                page = browser.pages[0] if browser.pages else browser.new_page()
+                page.goto(ZALO_HOME, wait_until="domcontentloaded", timeout=30000)
+                try:
+                    page.locator("#contact-search-input").wait_for(timeout=180000 if login else 15000)
+                except TimeoutError as error:
+                    raise RuntimeError("Chưa thấy phiên Zalo Web. Hãy đăng nhập và quét QR.") from error
+                if login:
+                    return "Đã lưu phiên Zalo Web của tài khoản vừa đăng nhập."
+
+                select_group(page, group, expect)
+                if template is None:
+                    return f"Đã xác nhận nhóm “{group}”."
+
+                return send_notice(page, group, unit_code, template, photo, expect)
+            finally:
+                browser.close()
+        except Error as error:
+            raise RuntimeError(f"Không thao tác được với Zalo Web. {error.message.splitlines()[0]}") from error
+
+
+def compose_notice(page, template):
+    plain = page.locator("#richInput:visible")
+    if plain.count() and plain.inner_text().strip():
+        raise RuntimeError("Nhóm đang có bản nháp. Xử lý bản nháp trước khi gửi.")
+    editor = page.locator(".input-v4[contenteditable='true']:visible")
+    if not editor.count():
+        page.locator("[data-id='div_RTF_Menu']:visible").click(timeout=6000)
+    if editor.inner_text().strip():
+        raise RuntimeError("Nhóm đang có bản nháp. Xử lý bản nháp trước khi gửi.")
+
+    editor.focus()
+    editor.evaluate("""(el, draft) => {
+        const clipboard = new DataTransfer();
+        clipboard.setData('text/plain', draft.text);
+        clipboard.setData('text/html', draft.html);
+        el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: clipboard, bubbles: true, cancelable: true}));
+    }""", {"text": template.text, "html": template.html})
+    if (editor.inner_text().split() != template.text.split()
+            or not editor.locator("[style*='font-weight']").count()
+            or not editor.locator("[style*='rgb(21, 168, 95)']").count()
+            or not editor.locator("[style*='rgb(219, 52, 46)']").count()):
+        editor.fill("")
+        raise RuntimeError("Nội dung hoặc màu chữ trong Zalo khác bản xem trước.")
+
+
+def send_notice(page, group, unit_code, template, photo, expect):
+    outgoing = page.locator("[class*='message-frame'].me")
+    sent_text = outgoing.filter(has_text=re.compile(r"\s*".join(map(re.escape, template.text.split()))))
+    compose_notice(page, template)
+    before = sent_text.count()
+    page.locator(".send-msg-btn[data-translate-title='STR_SEND']:visible").click(timeout=6000)
+    try:
+        expect(sent_text).to_have_count(before + 1, timeout=15000)
+    except AssertionError as error:
+        raise RuntimeError(f"Chưa xác nhận được tin chữ của {unit_code} trong “{group}”.") from error
+
+    photo_messages = outgoing.filter(has=page.locator(
+        "img[src]:not(.default-react-icon-thumb), [class*='image-msg'], [class*='photo-msg'], [class*='image-message']"
+    ))
+    before = photo_messages.count()
+    try:
+        with page.expect_file_chooser(timeout=7000) as chooser:
+            page.locator("[data-translate-title='STR_SEND_PHOTO']:visible").click(timeout=6000)
+        chooser.value.set_files(str(photo), timeout=10000)
+        expect(photo_messages).to_have_count(before + 1, timeout=30000)
+    except Exception as error:
+        raise RuntimeError(f"Đã gửi chữ của căn {unit_code}, ảnh chưa xác nhận. Kiểm tra nhóm “{group}”.") from error
+    return f"Đã gửi tin chữ và ảnh của căn {unit_code} vào nhóm “{group}”."

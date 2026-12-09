@@ -1,0 +1,6 @@
+.playwright-mcp/
+.zalo-bot/
+__pycache__/
+.venv/
+.history
+references

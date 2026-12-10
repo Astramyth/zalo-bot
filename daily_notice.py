@@ -35,7 +35,6 @@ class ShopNotice:
     area_label: str = "Diện tích tim tường"
     view: str = ""
     stock_status: str = "Chưa xác định"
-    send_allowed: bool = False
     building_area: str = ""
 
     @property
@@ -103,27 +102,18 @@ def stock_status(text, colors, blocked_colors):
     status = text.casefold()
     named_blocks = {"đã bán": "Đã bán", "đang lock": "Đang lock", "check admin": "Check Admin"}
     if status in named_blocks:
-        return named_blocks[status], False
+        return named_blocks[status]
     explicit_available = status in {"còn hàng", "đang bán", "còn trống"}
     for color, label in blocked_colors.items():
         if color in colors and not (explicit_available and color == "#ffffff"):
-            return label, False
-    if explicit_available:
-        return text, True
+            return label
 
     # shortcut: use the sheet's color legend when GIỎ is blank or contains a date, replace with a stock-status column when available.
     is_date = re.fullmatch(r"(?:0?[1-9]|[12][0-9]|3[01])/(?:0?[1-9]|1[0-2])/(?:[0-9]{2}|[0-9]{4})", text)
     photo_link_colors = {"#fbe3d5", "#fce5cd"}
     if (not text or is_date) and colors and colors <= photo_link_colors | {"#00ff00"}:
-        return ("Có link hình căn + PTG" if colors & photo_link_colors else "Có hình căn"), True
-    return (text if text and not is_date else "Chưa xác định"), False
-
-
-def require_send_allowed(report):
-    if not report.send_allowed:
-        if not report.kind:
-            raise ValueError(f"Căn {report.unit} thiếu loại căn hoặc chưa có trạng thái giỏ hàng đủ điều kiện.")
-        raise ValueError(f"Căn {report.unit} có trạng thái “{report.stock_status}” nên chưa đủ điều kiện gửi.")
+        return "Có link hình căn + PTG" if colors & photo_link_colors else "Có hình căn"
+    return text if text and not is_date else "Chưa xác định"
 
 
 def parse_shop(html, unit_code, source=DEFAULT_SOURCE):
@@ -170,10 +160,10 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
 
     stock_column = indexes.get("stock")
     if stock_column is None or stock_column >= len(cells):
-        status, eligible = "Chưa có trạng thái giỏ hàng", False
+        status = "Chưa có trạng thái giỏ hàng"
     else:
         colors_in_row = {background(cells[index]) for index in (stock_column, indexes["unit"])}
-        status, eligible = stock_status(field("stock"), colors_in_row, blocked_colors)
+        status = stock_status(field("stock"), colors_in_row, blocked_colors)
     project = field("project")
     unit_type = field("kind")
     if not project:
@@ -199,7 +189,7 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
     area_header = headers[indexes["area"]].casefold()
     area_label = "Diện tích tim tường" if "tim" in area_header else ("Diện tích đất" if "đất" in area_header else "Diện tích")
     return ShopNotice(unit_code, project, area, unit_type, price, photo_link, area_label, field("view"), status,
-                      eligible and bool(unit_type), building_area)
+                      building_area)
 
 
 def assess_notice_units(sheet, headers, indexes, rows):
@@ -219,21 +209,16 @@ def assess_notice_units(sheet, headers, indexes, rows):
             continue
 
         try:
-            report = parse_shop_row(cells, code, headers, indexes, stock_colors, "đã chọn")
+            parse_shop_row(cells, code, headers, indexes, stock_colors, "đã chọn")
         except ValueError as error:
             units.append(NoticeUnit(project, code, str(error), readable=False))
             continue
-        reason = ""
-        if not report.send_allowed:
-            reason = report.stock_status if report.kind else "Thiếu loại căn"
-        units.append(NoticeUnit(project, code, reason))
+        units.append(NoticeUnit(project, code, ""))
     return tuple(sorted(units, key=lambda unit: (unit.project.casefold(), unit.unit)))
 
 
 def build_notice(html, unit_code):
-    report = parse_shop(html, unit_code)
-    require_send_allowed(report)
-    return report.message
+    return parse_shop(html, unit_code).message
 
 
 def fetch_shop(unit_code, source=DEFAULT_SOURCE):
@@ -286,10 +271,6 @@ def main():
             report = fetch_source_notice(args.source_url, args.unit, scan.selected_gid)
         else:
             report = fetch_shop(args.unit, args.source)
-        if args.send:
-            require_send_allowed(report)
-        elif not report.send_allowed:
-            print(f"Chỉ xem dữ liệu · {report.stock_status}")
         template = format_notice(report, args.description, args.view)
         print(template.text)
         if args.send:

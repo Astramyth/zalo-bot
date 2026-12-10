@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from daily_notice import (
-    SHOP_SHEET, TEST_GROUP, TEST_UNIT, assess_notice_units, fetch_source_notice, format_notice, require_send_allowed,
+    SHOP_SHEET, TEST_GROUP, TEST_UNIT, assess_notice_units, fetch_source_notice, format_notice,
 )
 from data_sources import scan_source
 from project_photos import fetch_project_photos, validate_photo
@@ -336,18 +336,18 @@ class NoticeWindow(QWidget):
                 table.setItem(row, column, item)
 
     def show_project_units(self, units):
-        rows = [(unit.project or "Chưa rõ dự án", unit.unit, unit.reason or "Đủ điều kiện") for unit in units]
+        rows = [(unit.project or "Chưa rõ dự án", unit.unit, unit.reason or "Đọc được dữ liệu") for unit in units]
         self.set_table_rows(self.projects_table, rows)
         if not units:
             self.projects_status.setText("Chưa tìm thấy dòng có mã căn trong nguồn này.")
             return
         projects = {unit.project.casefold() for unit in units if unit.project}
-        blocked = sum(bool(unit.reason) for unit in units)
+        blocked = sum(not unit.readable for unit in units)
         self.projects_status.setText(
-            f"{len(projects)} dự án · {len(units) - blocked} dòng đủ điều kiện · {blocked} dòng bị chặn"
+            f"{len(projects)} dự án · {len(units) - blocked} dòng đọc được · {blocked} dòng lỗi"
         )
         for row, unit in enumerate(units):
-            self.projects_table.item(row, 2).setForeground(QColor("#8C3D2A" if unit.reason else "#07594B"))
+            self.projects_table.item(row, 2).setForeground(QColor("#07594B" if unit.readable else "#8C3D2A"))
 
     def target(self):
         return " ".join(self.group.text().split())
@@ -363,10 +363,6 @@ class NoticeWindow(QWidget):
             if self.source_report and self.source_report.ready:
                 return "Nhập mã căn và bấm Đọc dữ liệu."
             return "Quét nguồn và chọn tab có dữ liệu căn."
-        if not self.report.send_allowed:
-            if not self.report.kind:
-                return f"Căn {self.report.unit} thiếu loại căn. {self.report.stock_status}."
-            return f"Căn {self.report.unit} chưa thể gửi. Trạng thái giỏ hàng là “{self.report.stock_status}”."
         if not self.target():
             return "Nhập tên nhóm Zalo nhận thông báo."
         if not self.photos:
@@ -417,10 +413,7 @@ class NoticeWindow(QWidget):
         template = format_notice(self.report, self.description.text(), self.view.text())
         message = template.html.replace("#15a85f", "#14733E").replace("#db342e", "#AA2924")
         message = message.replace("<p><br></p>", "<p>&nbsp;</p>")
-        warning = "" if self.report.send_allowed else (
-            f'<p style="color:#794B18"><b>Chỉ xem dữ liệu · {escape(self.report.stock_status)}</b></p>'
-        )
-        self.preview.setHtml(f"<style>p {{ margin: 0 0 3px; }}</style>{warning}{message}")
+        self.preview.setHtml(f"<style>p {{ margin: 0 0 3px; }}</style>{message}")
 
     def log(self, detail):
         self.status.setText(detail)
@@ -707,8 +700,7 @@ class NoticeWindow(QWidget):
             self.notebook.setCurrentWidget(self.table)
             if photos:
                 self.set_photos(photos, from_drive=True)
-            status = report.stock_status if report.send_allowed else f"Chỉ xem dữ liệu · {report.stock_status}"
-            self.log(f"Đã đọc căn {report.unit} · {status}. {photo_status}")
+            self.log(f"Đã đọc căn {report.unit} · {report.stock_status}. {photo_status}")
 
         self.start(f"Đang đọc dữ liệu và ảnh của căn {unit}…", work, finished)
 
@@ -722,7 +714,8 @@ class NoticeWindow(QWidget):
         url = self.source_entry.currentText().strip()
         confirmation = QMessageBox(QMessageBox.Icon.Question, "Xác nhận gửi", "", parent=self)
         confirmation.setTextFormat(Qt.TextFormat.PlainText)
-        confirmation.setText(f"Gửi tin và {len(photos)} ảnh của căn {report.unit} vào nhóm “{group}”?")
+        confirmation.setText(f"Gửi tin và {len(photos)} ảnh của căn {report.unit} vào nhóm “{group}”?\n"
+                             f"Giỏ hàng · {report.stock_status}")
         confirmation.setInformativeText(f"{report.price} VNĐ trước VAT")
         confirmation.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         confirmation.button(QMessageBox.StandardButton.Yes).setText("Gửi")
@@ -735,7 +728,6 @@ class NoticeWindow(QWidget):
             fresh = fetch_source_notice(url, report.unit, source.selected_gid)
             if fresh != report:
                 return fresh, None
-            require_send_allowed(fresh)
             template = format_notice(fresh, description, view)
             return fresh, run_zalo(group=group, template=template, photos=photos, unit_code=fresh.unit)
 
@@ -748,8 +740,7 @@ class NoticeWindow(QWidget):
             else:
                 if self.photo_from_drive:
                     self.set_photos()
-                self.log("Dữ liệu nguồn vừa thay đổi. Chọn Đọc dữ liệu để cập nhật bản tin và ảnh trước khi gửi."
-                         if fresh.send_allowed else f"Trạng thái căn {fresh.unit} vừa đổi · {fresh.stock_status}.")
+                self.log("Dữ liệu nguồn vừa thay đổi. Chọn Đọc dữ liệu để cập nhật bản tin và ảnh trước khi gửi.")
 
         def on_failure(_error):
             self.target_changed()

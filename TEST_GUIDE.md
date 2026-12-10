@@ -15,8 +15,8 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 ## 2. Kiểm tra giao diện và xem trước nội dung
 
 1. Mở `Mo GUI.bat`, chọn hoặc dán URL nguồn rồi bấm **Quét nguồn**.
-2. Trong tab **Dự án**, đối chiếu cột **Trạng thái / lý do** với tab Sheet đang chọn. Nếu Sheet có cả căn đủ điều kiện và căn bị chặn, kiểm tra cả hai xuất hiện và căn bị chặn có lý do cụ thể.
-3. Chọn căn đủ điều kiện rồi bấm **Đọc căn đã chọn**. Kiểm tra đúng mã căn trong bản xem trước, ảnh tương ứng và nhóm nhận `TEST BOT` trước khi thử gửi.
+2. Trong tab **Dự án**, đối chiếu cột **Trạng thái / lý do** với tab Sheet đang chọn. Kiểm tra rằng các dòng không đọc được hiển thị lỗi cụ thể.
+3. Chọn căn đọc được rồi bấm **Đọc căn đã chọn**. Kiểm tra đúng mã căn trong bản xem trước, có ít nhất một ảnh tương ứng và nhóm nhận là `TEST BOT` trước khi thử gửi.
 
 Cũng có thể in bản xem trước bằng PowerShell:
 
@@ -48,7 +48,7 @@ Chạy sau khi đã đối chiếu nội dung ở bước 2. Tool tự xác nh�
 
 Tool tự lấy ảnh chính từ Drive. Có thể truyền `--photo` cùng đường dẫn ảnh, lặp lại cờ này nếu chọn nhiều tệp trên máy. **Đạt khi** PowerShell hiện `Đã gửi tin chữ và 1 ảnh của căn BE601.S03 vào nhóm “TEST BOT”.` Mở nhóm trong Zalo, kiểm tra tiêu đề đậm với tên dự án màu xanh, mã căn màu đỏ, thông tin khớp bản xem trước và ảnh nằm ngay sau phần chữ.
 
-Để thử nhiều ảnh, dùng `.\.venv\Scripts\python.exe daily_notice.py --send --unit BE501.S01 --group 'TEST BOT' --all-photos` hoặc bật **Tất cả ảnh từ Drive** trong GUI. Xác nhận số ảnh đã gửi trong log khớp số ảnh trong nhóm.
+Để thử nhiều ảnh, dùng `.\.venv\Scripts\python.exe daily_notice.py --send --unit BE501.S01 --group 'TEST BOT' --all-photos` hoặc bật **Tất cả ảnh từ Drive** trong GUI. Kiểm tra ảnh chính hiện riêng và các ảnh phụ hiện cùng một cụm nếu có từ hai ảnh phụ trở lên. Đối chiếu tổng số ảnh với log.
 
 ## 5. Kiểm tra gửi lại
 
@@ -61,8 +61,8 @@ Sau khi bước 4 báo gửi thành công, chạy lại cùng lệnh `--send` đ
 | Hiện tượng | Cách xử lý |
 | --- | --- |
 | Chưa thấy phiên Zalo Web | Chạy `--login`, quét QR bằng tài khoản clone rồi thử lại `--check-group`. |
-| Không thấy đúng một nhóm | Kiểm tra tài khoản clone đã vào nhóm, tên là `TEST BOT` và nhóm hiện trong danh sách chat. Ghim nhóm nếu cần. |
-| Căn chưa đủ điều kiện gửi | Xem cột **Trạng thái / lý do** trong tab **Dự án**. Nếu `GIỎ` là ngày, tool đối chiếu màu theo chú giải của Sheet. |
+| Không tìm thấy nhóm hoặc có nhiều nhóm trùng tên | Kiểm tra tài khoản đã tham gia nhóm và kết quả tìm tên nhóm trên Zalo Web. |
+| Nút gửi chưa bật | Xem lỗi đọc căn trong tab **Dự án**, kiểm tra tên nhóm và thêm ít nhất một ảnh hợp lệ. |
 | Nhóm đang có bản nháp | Mở nhóm và xử lý bản nháp trước khi chạy lại lệnh gửi. |
 | Lượt gửi chưa được xác nhận | Mở `TEST BOT` để xem tin đã tới chưa. Một lượt gửi lại sẽ gửi cả chữ và ảnh. |
 

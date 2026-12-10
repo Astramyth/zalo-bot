@@ -17,10 +17,10 @@ FIELDS = {
     "unit": ("Mã căn", "Mã sản phẩm", "Mã bất động sản"),
     "project": ("Phân khu", "Dự án", "Tên dự án", "Khu"),
     "kind": ("Loại căn", "Loại hình", "Loại sản phẩm"),
-    "area": ("Diện tích", "DT Tim", "Diện tích tim tường", "Diện tích đất", "Tổng DT đất"),
+    "area": ("Diện tích", "DT Tim", "Diện tích tim tường", "Diện tích đất", "DT đất", "Tổng DT đất"),
     "price": ("Giá trước VAT", "Giá chưa VAT", "Giá bán chưa VAT", "Tổng giá (Chưa VAT", "Tổng giá nhà (chưa VAT"),
     "stock": ("Trạng thái giỏ hàng", "Giỏ", "Giỏ hàng", "Trạng thái", "Tình trạng"),
-    "building_area": ("Diện tích xây dựng", "DT xây dựng"),
+    "building_area": ("Diện tích xây dựng", "DT xây dựng", "DT XD"),
     "photo": ("Ảnh căn", "Hình căn", "Ảnh", "Link ảnh", "PTG"),
     "view": ("View", "Tầm nhìn", "Hướng view"),
 }
@@ -180,7 +180,7 @@ def check_inventory(doc, title, tabs=(), gid=None, *, notice_units=None):
         else:
             found = sum(bool(cell.get_text(" ", strip=True)) for cell in cells)
             checks.append((names[0], f"{headers[index]} · {found}/{len(rows)} dòng có dữ liệu"))
-    missing = [FIELDS[key][0] for key in (*READ_FIELDS, "kind", "stock") if key not in columns]
+    missing = [FIELDS[key][0] for key in READ_FIELDS if key not in columns]
     summary = f"Đọc được nguồn · {len(rows)} dòng có mã căn"
     if missing:
         summary += " · Thiếu " + ", ".join(missing)

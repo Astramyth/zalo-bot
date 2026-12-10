@@ -39,10 +39,10 @@ Mở `dist\ThongBaoZalo.exe` trên máy Windows có Google Chrome. Bản `.exe` 
 ## Sử dụng
 
 1. Xem tên và trạng thái tài khoản Zalo trên thanh đầu cửa sổ. Chọn **Kiểm tra phiên** để đọc lại thông tin. Để đăng nhập hoặc đổi tài khoản, bấm **Đăng nhập QR** và quét mã trên Chrome bằng tài khoản bạn muốn dùng. Tool chỉ chuyển sang phiên mới sau khi Zalo xác nhận đăng nhập.
-2. Nhập tên chính xác của nhóm nhận. **Kiểm tra nhóm** dùng để kiểm tra riêng. Tool tự xác nhận đúng nhóm trong mỗi lượt gửi.
-3. Dán URL HTTPS hoặc chọn lại nguồn đã quét từ danh sách, rồi bấm **Quét nguồn**. Tab **Dự án** hiển thị các mã căn của tab Sheet đang chọn, trạng thái gửi và lý do nếu bị chặn. Chọn một căn có dữ liệu đọc được rồi bấm **Đọc căn đã chọn**, hoặc nhập mã căn và bấm **Đọc dữ liệu**. Tab **Kiểm tra nguồn** hiển thị các trường đã tìm được và trường còn thiếu. Có thể dùng **Chọn ảnh khác** để lấy ảnh trên máy hoặc điền View khi nguồn thiếu.
+2. Nhập tên chính xác của nhóm nhận. Tool dùng ô tìm kiếm Zalo Web và xác minh đúng một nhóm trùng tên khi bạn bấm **Kiểm tra nhóm** hoặc gửi thông báo.
+3. Dán URL HTTPS hoặc chọn lại nguồn đã quét từ danh sách, rồi bấm **Quét nguồn**. Tab **Dự án** hiển thị các mã căn của tab Sheet đang chọn và lý do nếu không đọc được căn. Chọn một căn có dữ liệu đọc được rồi bấm **Đọc căn đã chọn**, hoặc nhập mã căn và bấm **Đọc dữ liệu**. Tab **Kiểm tra nguồn** hiển thị các trường đã tìm được và trường còn thiếu. Có thể dùng **Chọn ảnh khác** để lấy ảnh trên máy hoặc điền View khi nguồn thiếu.
 4. Mặc định tool lấy ảnh chính. Bật **Tất cả ảnh từ Drive** để lấy các ảnh PNG, JPEG và WebP ngay trong thư mục của căn, gồm cả ảnh phương án thanh toán nếu có. Nếu nguồn trỏ đến một tệp ảnh, tool lấy tệp đó.
-5. Bấm **Xem trước ảnh** để xem từng tệp theo thứ tự gửi. Kiểm tra nội dung, bấm **Gửi thông báo** rồi xác nhận. Tool gửi chữ trước rồi gửi từng ảnh vào cùng nhóm.
+5. Bấm **Xem trước ảnh** để xem từng tệp theo thứ tự gửi. Kiểm tra nội dung, bấm **Gửi thông báo** rồi xác nhận. Tool gửi chữ trước, gửi riêng ảnh chính và gom các ảnh phụ vào một cụm khi có từ hai ảnh phụ trở lên.
 
 Để xem bản tin hoặc kiểm tra một nguồn từ PowerShell:
 
@@ -51,7 +51,7 @@ Mở `dist\ThongBaoZalo.exe` trên máy Windows có Google Chrome. Bản `.exe` 
 .\.venv\Scripts\python.exe daily_notice.py --scan-source --source-url 'https://...'
 ```
 
-Dùng `--source-url` để đọc hoặc gửi từ nguồn riêng. Bản tin gửi đi cần một mã căn duy nhất có giá, diện tích, loại căn, trạng thái đủ điều kiện và ảnh. Xem [hướng dẫn kiểm thử](TEST_GUIDE.md).
+Dùng `--source-url` để đọc hoặc gửi từ nguồn riêng. Tin gửi cần một mã căn duy nhất, dự án hoặc phân khu, diện tích, giá trước VAT và ít nhất một ảnh hợp lệ. Trạng thái giỏ hiển thị để đối chiếu khi xác nhận gửi. Xem [hướng dẫn kiểm thử](TEST_GUIDE.md).
 
 ## Chuẩn bị chạy theo lịch
 

@@ -20,12 +20,16 @@ class ZaloLoginRequired(RuntimeError):
 
 
 def select_group(page, group, expect):
-    rows = page.locator(".msg-item:visible").filter(has=page.get_by_text(group, exact=True))
+    page.locator("#contact-search-input").fill(group)
+    group_title = page.locator(".conv-item-title__name").get_by_text(group, exact=True)
+    rows = page.locator("[id^='group-item-'].conv-item:visible").filter(has=group_title)
     try:
         expect(rows).to_have_count(1, timeout=10000)
     except AssertionError as error:
-        raise RuntimeError(f"Không thấy đúng một nhóm “{group}” trong danh sách chat. Kiểm tra tên hoặc ghim nhóm.") from error
-    rows.get_by_text(group, exact=True).click()
+        if rows.count() > 1:
+            raise RuntimeError(f"Tìm thấy nhiều nhóm tên “{group}” trên Zalo Web.") from error
+        raise RuntimeError(f"Không tìm thấy nhóm “{group}” trên Zalo Web. Kiểm tra tên nhóm và tài khoản đã tham gia nhóm.") from error
+    rows.click()
 
     # shortcut: verify the title and member label in Zalo Web's header until there's a supported chat API for this sender.
     header = page.locator("header:visible, [id*='header' i]:visible, [class*='header' i]:visible").filter(
@@ -148,24 +152,45 @@ def send_notice(page, group, unit_code, template, photos, expect):
     except AssertionError as error:
         raise RuntimeError(f"Chưa xác nhận được tin chữ của {unit_code} trong “{group}”.") from error
 
-    photo_messages = outgoing.filter(has=page.locator(
-        "img[src]:not(.default-react-icon-thumb), [class*='image-msg'], [class*='photo-msg'], [class*='image-message']"
-    ))
-    for index, photo in enumerate(photos):
+    try:
+        send_photos(page, group, unit_code, photos)
+    except RuntimeError as error:
+        raise RuntimeError(f"Đã gửi chữ. {error}") from error
+    return f"Đã gửi tin chữ và {len(photos)} ảnh của căn {unit_code} vào nhóm “{group}”."
+
+
+def send_photos(page, group, unit_code, photos):
+    photo_selector = ".img-msg-v2.-me[id^='image-mCntr_'], .card--group-photo__row__item [id^='image-mCntr_']"
+    receipt_selector = ".bubble-message-status :is(.fa-Check_24_Line, .fa-Duo_Check_24_Line, .fa-Eye_On_24_Line)"
+    photo_messages = page.locator(photo_selector)
+    confirmed = 0
+    for batch in (photos[:1], photos[1:]):
+        if not batch:
+            continue
         stage = "mở bộ chọn ảnh"
         try:
-            before = photo_messages.count()
+            previous_ids = photo_messages.evaluate_all("messages => messages.map(message => message.id)")
             with page.expect_file_chooser(timeout=7000) as chooser:
                 page.locator("[data-translate-title='STR_SEND_PHOTO']:visible").click(timeout=6000)
             # Zalo stages the image in the composer if the pointer is still over it.
             page.mouse.move(0, 0)
             stage = "nạp tệp ảnh"
-            chooser.value.set_files(str(photo), timeout=10000)
+            files = [str(photo) for photo in batch]
+            chooser.value.set_files(files[0] if len(files) == 1 else files, timeout=10000)
             stage = "xác nhận ảnh trong nhóm"
-            expect(photo_messages).to_have_count(before + 1, timeout=30000)
+            page.wait_for_function(
+                """({selector, receipt, previousIds, expected}) =>
+                    Array.from(document.querySelectorAll('.chat-message.me')).some(message =>
+                        message.querySelector(receipt) && Array.from(message.querySelectorAll(selector))
+                            .filter(photo => !previousIds.includes(photo.id)).length === expected)""",
+                arg={"selector": photo_selector, "receipt": receipt_selector,
+                     "previousIds": previous_ids, "expected": len(batch)},
+                timeout=45000,
+            )
         except Exception as error:
+            names = ", ".join(Path(photo).name for photo in batch)
             raise RuntimeError(
-                f"Đã gửi chữ và xác nhận {index}/{len(photos)} ảnh của căn {unit_code}. "
-                f"Chưa hoàn tất bước {stage} cho tệp {Path(photo).name} trong “{group}”."
+                f"Đã xác nhận {confirmed}/{len(photos)} ảnh của căn {unit_code}. "
+                f"Chưa hoàn tất bước {stage} cho {names} trong “{group}”."
             ) from error
-    return f"Đã gửi tin chữ và {len(photos)} ảnh của căn {unit_code} vào nhóm “{group}”."
+        confirmed += len(batch)

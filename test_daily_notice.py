@@ -5,10 +5,10 @@ from runpy import run_path
 from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
-from daily_notice import build_notice, format_notice, parse_shop, require_send_allowed
+from daily_notice import build_notice, format_notice, parse_shop
 from data_sources import SourceScan, public_url, scan_source
 from project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
-from zalo_web import run_zalo, send_notice, validate_photo
+from zalo_web import run_zalo, select_group, send_notice, validate_photo
 
 
 def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
@@ -88,7 +88,7 @@ class DailyNoticeTest(unittest.TestCase):
             self.assertEqual(launch.call_args.args[0], profile)
             self.assertTrue(launch.call_args.kwargs["headless"])
 
-    def test_scan_lists_eligible_and_blocked_units_on_the_selected_tab(self):
+    def test_scan_distinguishes_readable_rows_from_invalid_rows(self):
         from daily_notice import assess_notice_units
 
         html = shop_sheet()
@@ -110,14 +110,14 @@ class DailyNoticeTest(unittest.TestCase):
         expected = [
             ("Beverly", "BE601.S03", "", True),
             ("Beverly", "BE601.S05", "Giá trước VAT của BE601.S05 không hợp lệ.", False),
-            ("Beverly", "BE601.S06", "Thiếu loại căn", True),
+            ("Beverly", "BE601.S06", "", True),
             ("Beverly", "BE601.S07", "Mã căn trùng (2 dòng)", False),
             ("beverly", "BE601.S07", "Mã căn trùng (2 dòng)", False),
-            ("Glory Heights", "BE601.S04", "Đã bán", True),
+            ("Glory Heights", "BE601.S04", "", True),
             ("The Opus One", "OS204.07", "", True),
         ]
         self.assertEqual([(item.project, item.unit, item.reason, item.readable) for item in default.notice_units], expected)
-        self.assertEqual([item.reason for item in other_tab.notice_units], ["Đã bán"])
+        self.assertEqual([item.reason for item in other_tab.notice_units], [""])
         self.assertTrue(other_tab.ready)
         self.assertEqual(read.call_count, 4)
 
@@ -143,7 +143,7 @@ class DailyNoticeTest(unittest.TestCase):
         failed = "https://example.com/private"
         readable = SourceScan("Nguồn", "Đọc được nguồn", (), ready=True, notice_units=(
             NoticeUnit("Beverly", "BE601.S04", ""),
-            NoticeUnit("Glory Heights", "GH624.02", "Đã bán"),
+            NoticeUnit("Glory Heights", "GH624.02", ""),
             NoticeUnit("The Opus One", "OS204.07", "Mã căn trùng (2 dòng)", readable=False),
         ))
         history_path = Path(__file__).with_name(f"test-source-history-{uuid4().hex}.sqlite3")
@@ -172,8 +172,8 @@ class DailyNoticeTest(unittest.TestCase):
                         window.inspect_source()
                 self.assertIs(window.notebook.currentWidget(), window.projects_page)
                 self.assertEqual(window.projects_table.item(0, 0).text(), "Beverly")
-                self.assertEqual(window.projects_table.item(1, 2).text(), "Đã bán")
-                self.assertIn("2 dòng bị chặn", window.projects_status.text())
+                self.assertEqual(window.projects_table.item(1, 2).text(), "Đọc được dữ liệu")
+                self.assertIn("1 dòng lỗi", window.projects_status.text())
                 window.projects_table.selectRow(2)
                 self.assertFalse(window.read_project_button.isEnabled())
                 window.projects_table.selectRow(1)
@@ -216,29 +216,60 @@ class DailyNoticeTest(unittest.TestCase):
             "💵 Giá trước VAT: 14.554.320.275 VNĐ",
         )
 
-    def test_does_not_produce_a_notice_for_unverified_stock(self):
-        for stock in ("sold", "locked", "admin", "unknown"):
-            with self.subTest(stock=stock), self.assertRaisesRegex(ValueError, "trạng thái"):
-                build_notice(shop_sheet(stock), "BE601.S03")
-        with self.assertRaisesRegex(ValueError, "trạng thái"):
-            build_notice(shop_sheet(status="Đã bán"), "BE601.S03")
+    def test_notice_can_be_built_for_any_stock_status(self):
+        expected = build_notice(shop_sheet(), "BE601.S03")
+        for html in (shop_sheet("sold"), shop_sheet("locked"), shop_sheet("admin"),
+                     shop_sheet("unknown", status="Hàng độc quyền"), shop_sheet().replace("GIỎ", "Ghi chú")):
+            with self.subTest(status=parse_shop(html, "BE601.S03").stock_status):
+                self.assertEqual(build_notice(html, "BE601.S03"), expected)
 
     def test_a_date_in_stock_uses_the_sheet_legend_color(self):
-        for color, label, allowed in (("has-photo", "Có link hình căn + PTG", True),
-                                      ("sold", "Đã bán", False),
-                                      ("locked", "Đang lock", False),
-                                      ("admin", "Check Admin", False)):
+        for color, label in (("has-photo", "Có link hình căn + PTG"), ("sold", "Đã bán"),
+                             ("locked", "Đang lock"), ("admin", "Check Admin")):
             with self.subTest(color=color):
                 source = shop_sheet(color, status="7/11/26")
                 source = source.replace("BE601.S03", "OS204.07").replace("Beverly", "The Opus One")
                 report = parse_shop(source, "OS204.07", "GHC")
-                self.assertEqual((report.stock_status, report.send_allowed), (label, allowed))
+                self.assertEqual(report.stock_status, label)
                 self.assertEqual((report.project, report.area, report.price), ("The Opus One", "89,9", "14.554.320.275"))
 
-    def test_unrecognized_stock_text_can_be_read_but_is_not_sendable(self):
+    def test_unrecognized_stock_text_is_retained(self):
         report = parse_shop(shop_sheet("has-photo", status="Chờ duyệt giá"), "BE601.S03")
         self.assertEqual(report.stock_status, "Chờ duyệt giá")
-        self.assertFalse(report.send_allowed)
+
+    def test_gui_sends_readable_notice_with_photo_without_stock_column(self):
+        from PySide6.QtWidgets import QApplication
+        from daily_notice_gui import NoticeWindow
+
+        app = QApplication.instance() or QApplication([])
+        html = shop_sheet().replace("GIỎ", "Ghi chú").replace("<td>Shop</td>", "<td></td>")
+        report = parse_shop(html, "BE601.S03", "đã chọn")
+        photos = (Path("photo.jpg"),)
+        with (
+            patch("daily_notice_gui.TemporaryDirectory"),
+            patch.object(NoticeWindow, "refresh_source_history"),
+            patch.object(NoticeWindow, "refresh_account"),
+            patch("daily_notice_gui.QMessageBox") as dialog,
+            patch("daily_notice_gui.fetch_source_notice", return_value=report),
+            patch("daily_notice_gui.run_zalo") as send,
+        ):
+            window = NoticeWindow()
+            try:
+                window.group.setText("TEST BOT")
+                window.source_report = SourceScan("Nguồn", "Đọc được nguồn", (), ready=True)
+                window.show_report(report)
+                self.assertFalse(window.send_button.isEnabled())
+                window.set_photos(photos)
+                self.assertTrue(window.send_button.isEnabled())
+                dialog.return_value.exec.return_value = dialog.StandardButton.Yes
+                with patch.object(window, "start") as start:
+                    window.send_button.click()
+                    start.call_args.args[1]()
+                send.assert_called_once_with(group="TEST BOT", template=format_notice(report),
+                                             photos=photos, unit_code=report.unit)
+            finally:
+                window.close()
+                app.processEvents()
 
     def test_missing_price_or_unit_fails(self):
         with self.assertRaisesRegex(ValueError, "Giá"):
@@ -249,9 +280,13 @@ class DailyNoticeTest(unittest.TestCase):
     def test_sends_the_same_unit_with_photo_on_every_call(self):
         report = parse_shop(shop_sheet(), "BE601.S03")
         template = format_notice(report)
-        page, texts, photos, expect = MagicMock(), MagicMock(), MagicMock(), MagicMock()
-        page.locator.return_value.filter.side_effect = [texts, photos, texts, photos]
-        texts.count.side_effect = photos.count.side_effect = [1, 2]
+        page, outgoing, texts, photos, expect = (MagicMock() for _ in range(5))
+        selector = ".img-msg-v2.-me[id^='image-mCntr_'], .card--group-photo__row__item [id^='image-mCntr_']"
+        outgoing.filter.return_value = texts
+        locators = {"[class*='message-frame'].me": outgoing, selector: photos}
+        page.locator.side_effect = lambda css: locators.get(css, MagicMock())
+        texts.count.side_effect = [1, 2]
+        photos.evaluate_all.side_effect = [["old"], ["first"]]
         chooser = page.expect_file_chooser.return_value.__enter__.return_value
         with patch("zalo_web.compose_notice") as compose:
             for _ in range(2):
@@ -259,21 +294,50 @@ class DailyNoticeTest(unittest.TestCase):
                 self.assertIn("Đã gửi tin chữ và 1 ảnh", status)
             self.assertEqual(compose.call_args_list, [call(page, template), call(page, template)])
         self.assertEqual(chooser.value.set_files.call_count, 2)
+        waits = page.wait_for_function.call_args_list
+        self.assertEqual([item.kwargs["arg"]["previousIds"] for item in waits], [["old"], ["first"]])
+        for item in waits:
+            self.assertEqual(item.kwargs["arg"]["selector"], selector)
+            self.assertEqual(item.kwargs["arg"]["expected"], 1)
+            self.assertIn(".fa-Duo_Check_24_Line", item.kwargs["arg"]["receipt"])
+            self.assertIn("querySelector(receipt)", item.args[0])
         self.assertEqual(expect.return_value.to_have_count.call_args_list,
-                         [call(2, timeout=15000), call(2, timeout=30000), call(3, timeout=15000), call(3, timeout=30000)])
+                         [call(2, timeout=15000), call(3, timeout=15000)])
 
-    def test_sends_each_image_after_one_text_and_reports_partial_failure(self):
+    def test_group_lookup_searches_exact_group_titles_and_rejects_duplicates(self):
+        page, expect = MagicMock(), MagicMock()
+        search, items, titles = MagicMock(), MagicMock(), MagicMock()
+        locators = {
+            "#contact-search-input": search,
+            "[id^='group-item-'].conv-item:visible": items,
+            ".conv-item-title__name": titles,
+        }
+        page.locator.side_effect = lambda selector: locators.get(selector, MagicMock())
+        rows = items.filter.return_value
+        rows.count.return_value = 2
+        expect.return_value.to_have_count.side_effect = AssertionError()
+
+        with self.assertRaisesRegex(RuntimeError, "nhiều nhóm"):
+            select_group(page, "TEST BOT", expect)
+
+        search.fill.assert_called_once_with("TEST BOT")
+        titles.get_by_text.assert_called_once_with("TEST BOT", exact=True)
+        items.filter.assert_called_once_with(has=titles.get_by_text.return_value)
+        rows.click.assert_not_called()
+
+    def test_sends_main_photo_then_one_album_and_reports_partial_failure(self):
         template = format_notice(parse_shop(shop_sheet(), "BE601.S03"))
         files = ("main.jpg", "payment-a.jpg", "payment-b.png")
         for fail in (False, True):
             with self.subTest(fail=fail):
-                page, texts, photos, expect = MagicMock(), MagicMock(), MagicMock(), MagicMock()
-                page.locator.return_value.filter.side_effect = [texts, photos]
+                page, texts, expect = MagicMock(), MagicMock(), MagicMock()
+                page.locator.return_value.filter.return_value = texts
                 texts.count.return_value = 4
-                photos.count.side_effect = [2, 3, 4]
+                snapshots = [["old"], ["first"]]
+                page.locator.return_value.evaluate_all.side_effect = snapshots
                 chooser = page.expect_file_chooser.return_value.__enter__.return_value
                 if fail:
-                    expect.return_value.to_have_count.side_effect = [None, None, AssertionError()]
+                    page.wait_for_function.side_effect = [None, TimeoutError()]
                 with patch("zalo_web.compose_notice") as compose:
                     if fail:
                         with self.assertRaisesRegex(RuntimeError, "1/3 ảnh.*xác nhận ảnh.*payment-a.jpg"):
@@ -282,16 +346,19 @@ class DailyNoticeTest(unittest.TestCase):
                         status = send_notice(page, "TEST BOT", "BE601.S03", template, files, expect)
                         self.assertIn("Đã gửi tin chữ và 3 ảnh", status)
                     compose.assert_called_once_with(page, template)
-                attempted = files[:2] if fail else files
-                self.assertEqual(chooser.value.set_files.call_args_list, [call(name, timeout=10000) for name in attempted])
+                attempted = (files[0], list(files[1:]))
+                self.assertEqual(chooser.value.set_files.call_args_list, [call(batch, timeout=10000) for batch in attempted])
                 file_actions = [event for event in page.mock_calls
                                 if event[0] in {"mouse.move", "expect_file_chooser().__enter__().value.set_files"}]
                 self.assertEqual(file_actions, [event for name in attempted for event in (
                     call.mouse.move(0, 0),
                     call.expect_file_chooser().__enter__().value.set_files(name, timeout=10000),
                 )])
-                self.assertEqual(expect.return_value.to_have_count.call_args_list,
-                                 [call(5, timeout=15000)] + [call(3 + i, timeout=30000) for i in range(len(attempted))])
+                expect.return_value.to_have_count.assert_called_once_with(5, timeout=15000)
+                self.assertEqual([item.kwargs["arg"]["previousIds"] for item in page.wait_for_function.call_args_list],
+                                 snapshots[:len(attempted)])
+                self.assertEqual([item.kwargs["arg"]["expected"] for item in page.wait_for_function.call_args_list],
+                                 [1, 2])
 
     def test_template_escapes_description_and_uses_zalo_palette_for_headings(self):
         report = parse_shop(shop_sheet(), "BE601.S03")
@@ -352,7 +419,8 @@ class DailyNoticeTest(unittest.TestCase):
         with patch("data_sources.read_html", return_value=html):
             scan = scan_source("https://example.com/thap-tang")
         self.assertTrue(scan.ready)
-        self.assertIn("Thiếu Loại căn, Trạng thái giỏ hàng", scan.summary)
+        self.assertIn("1/1 dòng đủ trường cơ bản", scan.summary)
+        self.assertIn(("Trạng thái giỏ hàng", "Chưa thấy cột"), scan.checks)
         self.assertIn(("Ảnh căn", "PTG · 1/1 dòng có link Drive"), scan.checks)
         report = parse_shop(html, "v3-143", "Thấp tầng")
         self.assertEqual((report.unit, report.project, report.area, report.building_area, report.price),
@@ -360,9 +428,12 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertIn("Diện tích xây dựng: 477,8 m²", report.message)
         self.assertNotIn("Loại hình:", report.message)
         self.assertEqual(report.photo_link, DriveItem("folder", "v3-143"))
-        self.assertFalse(report.send_allowed)
-        with self.assertRaisesRegex(ValueError, "thiếu loại căn"):
-            require_send_allowed(report)
+        self.assertEqual(report.stock_status, "Chưa có trạng thái giỏ hàng")
+
+        abbreviated = html.replace("Diện tích đất (m2)", "DT đất").replace("Diện tích Xây dựng (m2)", "DT XD")
+        with patch("data_sources.read_html", return_value=abbreviated):
+            self.assertTrue(scan_source("https://example.com/thap-tang").ready)
+        self.assertEqual(parse_shop(abbreviated, "v3-143", "Thấp tầng"), report)
 
     def test_source_scan_rejects_private_addresses_and_plain_http(self):
         with patch("data_sources.socket.getaddrinfo", return_value=[(None, None, None, None, ("192.168.1.1", 443))]):

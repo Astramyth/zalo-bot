@@ -250,7 +250,7 @@ def main():
         sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Soạn thông báo giỏ hàng dự án từ Google Sheets.")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--login", action="store_true", help="Mở Chrome để đăng nhập tài khoản Zalo clone.")
+    mode.add_argument("--login", action="store_true", help="Mở Chrome để đăng nhập hoặc đổi tài khoản Zalo.")
     mode.add_argument("--check-group", action="store_true", help="Kiểm tra có mở đúng nhóm đã cấu hình.")
     mode.add_argument("--send", action="store_true", help="Gửi thông báo vào nhóm Zalo đã cấu hình.")
     mode.add_argument("--scan-source", action="store_true", help="Kiểm tra quyền đọc, tab và trường dữ liệu của nguồn.")
@@ -269,6 +269,8 @@ def main():
 
     try:
         if args.login or args.check_group:
+            if args.login:
+                print("Quét mã QR trong Chrome bằng tài khoản Zalo bạn muốn dùng.", flush=True)
             print(run_zalo(group=group, login=args.login))
             return 0
         if args.scan_source:

@@ -1,10 +1,17 @@
+import os
 import re
+import sys
 from pathlib import Path
+from shutil import rmtree
+from uuid import uuid4
 
 from project_photos import validate_photo
 
 
-DATA_DIR = Path(__file__).resolve().parent / ".zalo-bot"
+if getattr(sys, "frozen", False):
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "ZaloBot"
+else:
+    DATA_DIR = Path(__file__).resolve().parent / ".zalo-bot"
 ZALO_HOME = "https://chat.zalo.me/"
 
 
@@ -44,10 +51,22 @@ def run_zalo(group="", login=False, template=None, photos=(), unit_code="", acco
     except ImportError as error:
         raise RuntimeError("Cài Playwright bằng python -m pip install -r requirements.txt.") from error
 
-    with sync_playwright() as playwright:
-        try:
+    marker = DATA_DIR / "active-chrome"
+    profile = DATA_DIR / "chrome"
+    if login:
+        profile = DATA_DIR / f"chrome-{uuid4().hex}"
+        profile.mkdir(parents=True)
+    elif marker.is_file():
+        name = marker.read_text(encoding="ascii")
+        if not re.fullmatch(r"chrome-[0-9a-f]{32}", name) or not (DATA_DIR / name).is_dir():
+            raise ZaloLoginRequired("Không tìm thấy hồ sơ Zalo đã lưu. Hãy đăng nhập bằng QR.")
+        profile = DATA_DIR / name
+
+    saved = False
+    try:
+        with sync_playwright() as playwright:
             browser = playwright.chromium.launch_persistent_context(
-                DATA_DIR / "chrome", channel="chrome", headless=not login,
+                profile, channel="chrome", headless=not login,
                 viewport={"width": 1440, "height": 900},
             )
             try:
@@ -56,26 +75,41 @@ def run_zalo(group="", login=False, template=None, photos=(), unit_code="", acco
                 try:
                     page.locator("#contact-search-input").wait_for(timeout=180000 if login else 15000)
                 except TimeoutError as error:
+                    if login:
+                        raise RuntimeError("Chưa xác nhận được lượt đăng nhập QR.") from error
                     raise ZaloLoginRequired("Chưa thấy phiên Zalo Web. Hãy đăng nhập và quét QR.") from error
+
                 if account_info:
                     avatar = page.locator(".nav__tabs__header .zavatar-container.clickable[title]:visible")
                     try:
                         avatar.wait_for(timeout=5000)
                     except TimeoutError:
-                        return ""
-                    return " ".join((avatar.get_attribute("title") or "").split())
-                if login:
-                    return "Đã lưu phiên Zalo Web của tài khoản vừa đăng nhập."
-
-                select_group(page, group, expect)
-                if template is None:
-                    return f"Đã xác nhận nhóm “{group}”."
-
-                return send_notice(page, group, unit_code, template, photos, expect)
+                        name = ""
+                    else:
+                        name = " ".join((avatar.get_attribute("title") or "").split())
+                if not login:
+                    if account_info:
+                        return name
+                    select_group(page, group, expect)
+                    if template is None:
+                        return f"Đã xác nhận nhóm “{group}”."
+                    return send_notice(page, group, unit_code, template, photos, expect)
             finally:
                 browser.close()
-        except Error as error:
-            raise RuntimeError(f"Không thao tác được với Zalo Web. {error.message.splitlines()[0]}") from error
+
+        pending = profile.with_suffix(".pending")
+        try:
+            pending.write_text(profile.name, encoding="ascii")
+            pending.replace(marker)
+            saved = True
+        finally:
+            pending.unlink(missing_ok=True)
+        return name if account_info else "Đã lưu phiên Zalo Web của tài khoản vừa đăng nhập."
+    except Error as error:
+        raise RuntimeError(f"Không thao tác được với Zalo Web. {error.message.splitlines()[0]}") from error
+    finally:
+        if login and not saved and profile.resolve().parent == DATA_DIR.resolve():
+            rmtree(profile, ignore_errors=True)
 
 
 def compose_notice(page, template):

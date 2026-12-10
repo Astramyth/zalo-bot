@@ -1,13 +1,14 @@
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from runpy import run_path
 from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
 from daily_notice import build_notice, format_notice, parse_shop, require_send_allowed
 from data_sources import SourceScan, public_url, scan_source
 from project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
-from zalo_web import send_notice, validate_photo
+from zalo_web import run_zalo, send_notice, validate_photo
 
 
 def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
@@ -37,6 +38,56 @@ def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
 
 
 class DailyNoticeTest(unittest.TestCase):
+    def test_frozen_app_stores_data_in_local_appdata(self):
+        module = Path(__file__).with_name("zalo_web.py")
+        local_data = Path(__file__).parent / "example-local-appdata"
+        with patch.dict("os.environ", {"LOCALAPPDATA": str(local_data)}), patch("sys.frozen", True, create=True):
+            self.assertEqual(run_path(str(module))["DATA_DIR"], local_data / "ZaloBot")
+
+    def test_qr_login_switches_profiles_only_after_sign_in(self):
+        from playwright.sync_api import TimeoutError
+
+        data_dir = Path(__file__).with_name(f".test-zalo-{uuid4().hex}")
+        data_dir.mkdir()
+        self.addCleanup(data_dir.rmdir)
+        marker = data_dir / "active-chrome"
+        self.addCleanup(marker.unlink, missing_ok=True)
+        browser = MagicMock()
+        page = browser.pages[0]
+        page.locator.return_value.get_attribute.return_value = "Tài khoản mới"
+
+        with patch("zalo_web.DATA_DIR", data_dir), patch("playwright.sync_api.sync_playwright") as playwright:
+            launch = playwright.return_value.__enter__.return_value.chromium.launch_persistent_context
+
+            def open_browser(profile, *, headless, **kwargs):
+                if not headless:
+                    self.assertNotEqual(profile, data_dir / "chrome")
+                    if marker.exists():
+                        self.assertNotEqual(profile.name, marker.read_text(encoding="ascii"))
+                    self.addCleanup(lambda: profile.rmdir() if profile.exists() else None)
+                return browser
+
+            launch.side_effect = open_browser
+            page.locator.return_value.wait_for.side_effect = TimeoutError("test QR timeout")
+            with self.assertRaisesRegex(RuntimeError, "QR"):
+                run_zalo(login=True, account_info=True)
+            self.assertFalse(marker.exists())
+
+            page.locator.return_value.wait_for.side_effect = None
+            self.assertEqual(run_zalo(login=True, account_info=True), "Tài khoản mới")
+            profile = launch.call_args.args[0]
+            self.assertEqual(marker.read_text(encoding="ascii"), profile.name)
+
+            page.locator.return_value.wait_for.side_effect = TimeoutError("test QR timeout")
+            with self.assertRaisesRegex(RuntimeError, "QR"):
+                run_zalo(login=True, account_info=True)
+            self.assertEqual(marker.read_text(encoding="ascii"), profile.name)
+
+            page.locator.return_value.wait_for.side_effect = None
+            self.assertEqual(run_zalo(account_info=True), "Tài khoản mới")
+            self.assertEqual(launch.call_args.args[0], profile)
+            self.assertTrue(launch.call_args.kwargs["headless"])
+
     def test_scan_lists_eligible_and_blocked_units_on_the_selected_tab(self):
         from daily_notice import assess_notice_units
 

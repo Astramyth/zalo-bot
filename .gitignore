@@ -2,5 +2,7 @@
 .zalo-bot/
 __pycache__/
 .venv/
+/build/
+/dist/
 .history
 references

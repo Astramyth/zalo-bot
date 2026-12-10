@@ -138,6 +138,7 @@ class NoticeWindow(QWidget):
         row.addSpacing(10)
         refresh = button("Kiểm tra phiên", lambda: self.refresh_account(), "header")
         login = button("Đăng nhập QR", self.login, "header")
+        login.setToolTip("Mở mã QR để đăng nhập hoặc đổi tài khoản Zalo.")
         row.addWidget(refresh)
         row.addWidget(login)
         self.controls.extend((refresh, login))
@@ -634,7 +635,8 @@ class NoticeWindow(QWidget):
     def refresh_account(self, login=False):
         if self.future is not None:
             return
-        self.account_status.setText("Đang kiểm tra phiên…")
+        previous_status = self.account_status.text()
+        self.account_status.setText("Đang chờ quét mã QR…" if login else "Đang kiểm tra phiên…")
 
         def finished(name):
             self.account_name.setText(name or "Chưa đọc được tên")
@@ -643,11 +645,14 @@ class NoticeWindow(QWidget):
             self.log("Đã xác nhận phiên Zalo đang đăng nhập.")
 
         def on_failure(error):
+            if login:
+                self.account_status.setText(previous_status)
+                return
             self.account_name.setText("—")
             if not isinstance(error, ZaloLoginRequired):
                 self.account_status.setText("Chưa xác minh được phiên")
 
-        status = "Đang mở Chrome để quét QR…" if login else "Đang kiểm tra phiên Zalo đã lưu…"
+        status = "Quét mã QR trong Chrome bằng tài khoản Zalo bạn muốn dùng." if login else "Đang kiểm tra phiên Zalo đã lưu…"
         self.start(status, lambda: run_zalo(login=login, account_info=True), finished, on_failure)
 
     def login(self):

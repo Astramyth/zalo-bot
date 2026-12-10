@@ -20,9 +20,25 @@ Mở `Mo GUI.bat` hoặc chạy từ PowerShell:
 .\.venv\Scripts\python.exe daily_notice_gui.py
 ```
 
+## Đóng gói `.exe` trên Windows
+
+Sau khi cài các thư viện ở trên, chạy từ thư mục dự án:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install 'PyInstaller>=6.10,<7'
+$styleFile = (Resolve-Path -LiteralPath 'daily_notice_gui.qss').ProviderPath
+$playwrightHooks = .\.venv\Scripts\python.exe -c "from pathlib import Path; import playwright; print(Path(playwright.__file__).parent / '_impl' / '__pyinstaller')"
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --onefile --windowed --noupx `
+    --name ThongBaoZalo --add-data ($styleFile + ':.') `
+    --additional-hooks-dir $playwrightHooks `
+    --specpath build --workpath build/pyinstaller --distpath dist daily_notice_gui.py
+```
+
+Mở `dist\ThongBaoZalo.exe` trên máy Windows có Google Chrome. Bản `.exe` đã kèm Python và PySide6. Lần đầu dùng, chọn **Đăng nhập QR**. Phiên Zalo và lịch sử nguồn của bản `.exe` được lưu trong `%LOCALAPPDATA%\ZaloBot` của tài khoản Windows.
+
 ## Sử dụng
 
-1. Xem tên và trạng thái tài khoản Zalo trên thanh đầu cửa sổ. Chọn **Kiểm tra phiên** để đọc lại thông tin hoặc **Đăng nhập QR** nếu chưa có phiên.
+1. Xem tên và trạng thái tài khoản Zalo trên thanh đầu cửa sổ. Chọn **Kiểm tra phiên** để đọc lại thông tin. Để đăng nhập hoặc đổi tài khoản, bấm **Đăng nhập QR** và quét mã trên Chrome bằng tài khoản bạn muốn dùng. Tool chỉ chuyển sang phiên mới sau khi Zalo xác nhận đăng nhập.
 2. Nhập tên chính xác của nhóm nhận. **Kiểm tra nhóm** dùng để kiểm tra riêng. Tool tự xác nhận đúng nhóm trong mỗi lượt gửi.
 3. Dán URL HTTPS hoặc chọn lại nguồn đã quét từ danh sách, rồi bấm **Quét nguồn**. Tab **Dự án** hiển thị các mã căn của tab Sheet đang chọn, trạng thái gửi và lý do nếu bị chặn. Chọn một căn có dữ liệu đọc được rồi bấm **Đọc căn đã chọn**, hoặc nhập mã căn và bấm **Đọc dữ liệu**. Tab **Kiểm tra nguồn** hiển thị các trường đã tìm được và trường còn thiếu. Có thể dùng **Chọn ảnh khác** để lấy ảnh trên máy hoặc điền View khi nguồn thiếu.
 4. Mặc định tool lấy ảnh chính. Bật **Tất cả ảnh từ Drive** để lấy các ảnh PNG, JPEG và WebP ngay trong thư mục của căn, gồm cả ảnh phương án thanh toán nếu có. Nếu nguồn trỏ đến một tệp ảnh, tool lấy tệp đó.

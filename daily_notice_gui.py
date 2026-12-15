@@ -92,6 +92,7 @@ class NoticeWindow(QWidget):
         self.source_report = None
         self.source_tabs = ()
         self.controls = []
+        self.webhook = None
 
         shell = QVBoxLayout(self)
         shell.setContentsMargins(0, 0, 0, 0)
@@ -137,12 +138,21 @@ class NoticeWindow(QWidget):
         row.addLayout(account)
         row.addSpacing(10)
         refresh = button("Kiểm tra phiên", lambda: self.refresh_account(), "header")
+        self.webhook_button = button("Webhook", self.open_webhook, "header")
+        row.addWidget(self.webhook_button)
         login = button("Đăng nhập QR", self.login, "header")
         login.setToolTip("Mở mã QR để đăng nhập hoặc đổi tài khoản Zalo.")
         row.addWidget(refresh)
         row.addWidget(login)
         self.controls.extend((refresh, login))
         return header
+
+    def open_webhook(self):
+        if self.webhook is None:
+            from webhook_dialog import WebhookDialog
+            self.webhook = WebhookDialog(self)
+        self.webhook.show()
+        self.webhook.raise_()
 
     def build_source(self):
         panel = QFrame()
@@ -649,6 +659,9 @@ class NoticeWindow(QWidget):
         self.start(status, lambda: run_zalo(login=login, account_info=True), finished, on_failure)
 
     def login(self):
+        if self.webhook and self.webhook.bot and self.webhook.bot.live:
+            self.log("Dừng webhook gửi thật trước khi đổi tài khoản.")
+            return
         self.target_changed()
         self.refresh_account(login=True)
 
@@ -752,6 +765,10 @@ class NoticeWindow(QWidget):
             self.status.setText("Đang thực hiện thao tác. Chờ kết quả trước khi đóng cửa sổ.")
             event.ignore()
             return
+        if self.webhook and not self.webhook.stop():
+            self.log("Đang xử lý yêu cầu webhook. Chờ kết quả trước khi đóng.")
+            event.ignore()
+            return
         self.executor.shutdown(wait=False)
         try:
             self.downloads.cleanup()
@@ -762,6 +779,10 @@ class NoticeWindow(QWidget):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--check-webhook"]:
+        from sheet_webhook import check_local_webhook
+        check_local_webhook()
+        sys.exit(0)
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)

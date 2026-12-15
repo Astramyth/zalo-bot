@@ -1,8 +1,11 @@
 .playwright-mcp/
 .zalo-bot/
+/webhook-source.txt
+/webhook.key
 __pycache__/
 .venv/
 /build/
 /dist/
 .history
 references
+.env

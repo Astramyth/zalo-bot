@@ -1,27 +1,39 @@
 # Hướng dẫn test bot Zalo trong nhóm TEST BOT
 
-Mục tiêu là kiểm tra bot đọc Shop Beverly từ Google Sheets, lấy ảnh đúng mã căn, mở nhóm `TEST BOT` bằng tài khoản clone và gửi một tin chữ kèm một ảnh trong mỗi lượt chạy.
+[Trang chủ](../README.md) · [Hướng dẫn sử dụng](huong-dan-su-dung.md) · [Cấu hình webhook](webhook.md)
+
+Bắt đầu bằng kiểm thử cục bộ. Chỉ chạy các bước gửi thật khi đã kiểm tra tên nhóm và được phép đăng vào `TEST BOT`.
 
 ## 1. Chuẩn bị và chạy kiểm thử tự động
 
-Tạo `.venv` và cài thư viện theo [hướng dẫn cài đặt](README.md#cài-đặt-và-chạy-từ-mã-nguồn). Mở PowerShell trong thư mục dự án rồi chạy:
+Tạo `.venv` và cài thư viện theo [hướng dẫn cài đặt](../README.md#cài-đặt-và-chạy-từ-mã-nguồn). Mở PowerShell trong thư mục dự án rồi chạy các lệnh sau.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest -v
+.\.venv\Scripts\python.exe -m zalo_bot --check-webhook
 ```
 
 Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra gửi thật bên dưới cần một tài khoản thử nghiệm đã vào nhóm `TEST BOT`.
 
+### Kiểm tra checkbox trên bản sao HVB
+
+1. Làm theo [cấu hình webhook](webhook.md) ở chế độ thử. Chạy `testWebhook` và kiểm tra tên tab trong nhật ký. Dùng Node.js khi chạy bộ test ở trên để kiểm tra cả hàm `postOnEdit` mô phỏng.
+2. Chọn một dòng có mã duy nhất và đủ dữ liệu. Tích một ô AB, chờ AC hiện **Thử OK** và AB tự bỏ tích. Đối chiếu tin nháp trong cửa sổ Webhook. Nhóm phải không có tin mới.
+3. Nếu dùng tên miền cố định, mở lại bot, bỏ chọn Quick Tunnel và bật webhook ở chế độ thử. Chạy lại `testWebhook` với cùng URL. Nhật ký phải hiện **Kết nối OK · Chạy thử**.
+4. Nếu cần kiểm tra gửi thật, làm theo [bước chuyển chế độ](webhook.md#3-khi-muốn-thử-gửi-thật-vào-nhóm-kiểm-thử) rồi tích đúng một lần. Kiểm tra AC báo **Đã gửi chữ và ảnh** và nhóm có đúng một bài với đủ ảnh. Trả cả hai phía về chạy thử khi kết thúc.
+
 ## 2. Kiểm tra giao diện và xem trước nội dung
+
+Các bước sau kiểm tra luồng gửi thủ công với nguồn Shop Beverly, độc lập với checkbox HVB.
 
 1. Mở `Mo GUI.bat`, chọn hoặc dán URL nguồn rồi bấm **Quét nguồn**.
 2. Trong tab **Dự án**, đối chiếu cột **Trạng thái / lý do** với tab Sheet đang chọn. Kiểm tra rằng các dòng không đọc được hiển thị lỗi cụ thể.
 3. Chọn căn đọc được rồi bấm **Đọc căn đã chọn**. Kiểm tra đúng mã căn trong bản xem trước, có ít nhất một ảnh tương ứng và nhóm nhận là `TEST BOT` trước khi thử gửi.
 
-Cũng có thể in bản xem trước bằng PowerShell:
+Cũng có thể in bản xem trước bằng PowerShell.
 
 ```powershell
-.\.venv\Scripts\python.exe daily_notice.py --unit BE601.S03
+.\.venv\Scripts\python.exe -m zalo_bot.daily_notice --unit BE601.S03
 ```
 
 **Đạt khi** PowerShell in tin có mã `BE601.S03`, diện tích tim tường, loại hình và giá trước VAT. Ở lần đối chiếu trước, diện tích là `89,9 m²` và giá là `14.554.320.275 VNĐ`. Dùng giá đang hiển thị trong Sheet làm chuẩn nếu nguồn đã cập nhật. Lệnh này chỉ in nội dung. [Tab giỏ hàng Shop Beverly](https://docs.google.com/spreadsheets/d/1HSKmWXdJzqGq92o8DbLCwRuxS97liBIS7Se8xCh7pVA/edit?gid=1470131364#gid=1470131364)
@@ -29,13 +41,13 @@ Cũng có thể in bản xem trước bằng PowerShell:
 ## 3. Kiểm tra nhóm trước khi gửi (tùy chọn)
 
 ```powershell
-.\.venv\Scripts\python.exe daily_notice.py --check-group --group 'TEST BOT'
+.\.venv\Scripts\python.exe -m zalo_bot.daily_notice --check-group --group 'TEST BOT'
 ```
 
 **Đạt khi** PowerShell hiện `Đã xác nhận nhóm “TEST BOT”.` Bot chạy bước này trong Chrome ẩn và chỉ mở nhóm. Nếu chương trình yêu cầu đăng nhập, chạy lệnh dưới đây, quét QR bằng tài khoản clone rồi chạy lại `--check-group`.
 
 ```powershell
-.\.venv\Scripts\python.exe daily_notice.py --login
+.\.venv\Scripts\python.exe -m zalo_bot.daily_notice --login
 ```
 
 ## 4. Gửi thử một tin
@@ -43,16 +55,16 @@ Cũng có thể in bản xem trước bằng PowerShell:
 Chạy sau khi đã đối chiếu nội dung ở bước 2. Tool tự xác nhận đúng nhóm Zalo trước khi gửi.
 
 ```powershell
-.\.venv\Scripts\python.exe daily_notice.py --send --unit BE601.S03 --group 'TEST BOT'
+.\.venv\Scripts\python.exe -m zalo_bot.daily_notice --send --unit BE601.S03 --group 'TEST BOT'
 ```
 
 Tool tự lấy ảnh chính từ Drive. Có thể truyền `--photo` cùng đường dẫn ảnh, lặp lại cờ này nếu chọn nhiều tệp trên máy. **Đạt khi** PowerShell hiện `Đã gửi tin chữ và 1 ảnh của căn BE601.S03 vào nhóm “TEST BOT”.` Mở nhóm trong Zalo, kiểm tra tiêu đề đậm với tên dự án màu xanh, mã căn màu đỏ, thông tin khớp bản xem trước và ảnh nằm ngay sau phần chữ.
 
-Để thử nhiều ảnh, dùng `.\.venv\Scripts\python.exe daily_notice.py --send --unit BE501.S01 --group 'TEST BOT' --all-photos` hoặc bật **Tất cả ảnh từ Drive** trong GUI. Kiểm tra ảnh chính hiện riêng và các ảnh phụ hiện cùng một cụm nếu có từ hai ảnh phụ trở lên. Đối chiếu tổng số ảnh với log.
+Để thử nhiều ảnh, dùng `.\.venv\Scripts\python.exe -m zalo_bot.daily_notice --send --unit BE501.S01 --group 'TEST BOT' --all-photos` hoặc bật **Tất cả ảnh từ Drive** trong GUI. Kiểm tra ảnh chính hiện riêng và các ảnh phụ hiện cùng một cụm nếu có từ hai ảnh phụ trở lên. Đối chiếu tổng số ảnh với log.
 
-## 5. Kiểm tra gửi lại
+## 5. Kiểm tra gửi lại thủ công (tùy chọn)
 
-Sau khi bước 4 báo gửi thành công, chạy lại cùng lệnh `--send` để thử gửi lại căn đó vào cùng nhóm.
+Bước này tạo thêm một bài thật. Chỉ khi cần kiểm tra đăng lặp và bước 4 báo gửi thành công, chạy lại cùng lệnh `--send` để thử gửi lại căn đó vào cùng nhóm.
 
 **Đạt khi** PowerShell báo gửi thành công lần nữa và nhóm có thêm một tin chữ và một ảnh của `BE601.S03`.
 

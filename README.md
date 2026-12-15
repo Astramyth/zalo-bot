@@ -1,61 +1,65 @@
 # Bot thông báo Zalo
 
-Bot quét nguồn dữ liệu bạn nhập, đọc thông tin căn từ Google Sheets hoặc bảng HTML phù hợp và gửi thông báo kèm ảnh vào nhóm Zalo.
+Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets hoặc từ ứng dụng Windows. Với Google Sheets, người có quyền chỉnh sửa tích **ĐĂNG BÀI** ở cột **AB** và xem kết quả ở **AC**. Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel.
 
-Để thử đăng bằng checkbox trong Google Sheets, xem [Cài webhook và Cloudflare Tunnel](WEBHOOK.md). Mặc định chỉ chạy thử.
+**[Mở hướng dẫn sử dụng →](docs/huong-dan-su-dung.md)**
+
+| Bạn cần làm gì? | Xem ở đâu? |
+| --- | --- |
+| Đăng một căn, đọc trạng thái, xử lý khi thiếu ảnh | [Hướng dẫn cho người đăng](docs/huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets) |
+| Mở bot đầu ngày, kiểm tra nhóm, gửi thủ công | [Hướng dẫn cho người quản lý](docs/huong-dan-su-dung.md#3-mở-bot-đầu-ngày-trên-máy-quản-lý) |
+| Kết nối Google Sheets, dùng tên miền cố định, đổi khóa | [Cài đặt webhook và Cloudflare](docs/webhook.md) |
+| Thử trước khi sử dụng với nhóm chính thức | [Quy trình kiểm thử](docs/kiem-thu.md) |
+
+> Lần đầu cài đặt, dùng bản sao của bảng tính và để **Gửi thật** tắt. Khi bật gửi thật trên cả bot và Apps Script, mỗi lần tích hợp lệ sẽ đăng thẳng vào nhóm đã chọn.
 
 ## Cài đặt và chạy từ mã nguồn
 
-Cần Windows, Python 3.10 trở lên và Google Chrome. Mở PowerShell trong thư mục dự án:
+Cần Windows, Google Chrome và Python 3.10 trở lên. Mở PowerShell tại thư mục gốc của repo. Bỏ qua lệnh đầu nếu đã có `.venv`.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m unittest -v
+.\.venv\Scripts\python.exe -m zalo_bot
 ```
 
-Nếu đã có `.venv`, bỏ qua dòng tạo môi trường. `requirements.txt` cài PySide6 Qt Widgets cho giao diện và Playwright để thao tác với Google Chrome.
+Các lần sau, mở **[Mo GUI.bat](Mo%20GUI.bat)**. Nếu chỉ cần giao diện Windows và đã có bản EXE, mở `ThongBaoZalo-Webhook.exe` trực tiếp.
 
-Mở `Mo GUI.bat` hoặc chạy từ PowerShell:
+### Kiểm tra cục bộ
 
 ```powershell
-.\.venv\Scripts\python.exe daily_notice_gui.py
+.\.venv\Scripts\python.exe -m unittest -v
+.\.venv\Scripts\python.exe -m zalo_bot --check-webhook
+.\.venv\Scripts\python.exe -m zalo_bot.daily_notice --help
 ```
 
-## Đóng gói `.exe` trên Windows
+Cài Node.js và thêm vào `PATH` nếu muốn chạy cả bài kiểm thử Apps Script mô phỏng. Lệnh `--check-webhook` kiểm tra tài nguyên, khởi động webhook trên cổng tạm và gửi PING cục bộ. Các lệnh trên không gửi tin Zalo.
 
-Sau khi cài các thư viện ở trên, chạy từ thư mục dự án:
+### Đóng gói trên Windows
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install 'PyInstaller>=6.10,<7'
-$styleFile = (Resolve-Path -LiteralPath 'daily_notice_gui.qss').ProviderPath
-$playwrightHooks = .\.venv\Scripts\python.exe -c "from pathlib import Path; import playwright; print(Path(playwright.__file__).parent / '_impl' / '__pyinstaller')"
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --onefile --windowed --noupx `
-    --name ThongBaoZalo --add-data ($styleFile + ':.') --add-data "$PWD\Code.gs:." `
-    --hidden-import uvicorn.loops.asyncio --hidden-import uvicorn.protocols.http.h11_impl --hidden-import uvicorn.lifespan.off `
-    --additional-hooks-dir $playwrightHooks `
-    --specpath build --workpath build/pyinstaller --distpath dist daily_notice_gui.py
+.\scripts\build-webhook.ps1
 ```
 
-Mở `dist\ThongBaoZalo.exe` trên máy Windows có Google Chrome. Bản `.exe` đã kèm Python và PySide6. Lần đầu dùng, chọn **Đăng nhập QR**. Phiên Zalo và lịch sử nguồn của bản `.exe` được lưu trong `%LOCALAPPDATA%\ZaloBot` của tài khoản Windows.
+Kết quả là `dist\ThongBaoZalo-Webhook.exe`, gồm giao diện Qt và mẫu Apps Script. Để giữ bản đang chạy, dùng `.\scripts\build-webhook.ps1 -DistPath dist\verified`. Xem [cách kiểm tra EXE và cài cloudflared](docs/webhook.md#6-kiểm-tra-và-đóng-gói).
 
-## Sử dụng
+## Cấu trúc dự án
 
-1. Xem tên và trạng thái tài khoản Zalo trên thanh đầu cửa sổ. Chọn **Kiểm tra phiên** để đọc lại thông tin. Để đăng nhập hoặc đổi tài khoản, bấm **Đăng nhập QR** và quét mã trên Chrome bằng tài khoản bạn muốn dùng. Tool chỉ chuyển sang phiên mới sau khi Zalo xác nhận đăng nhập.
-2. Nhập tên chính xác của nhóm nhận. Tool dùng ô tìm kiếm Zalo Web và xác minh đúng một nhóm trùng tên khi bạn bấm **Kiểm tra nhóm** hoặc gửi thông báo.
-3. Dán URL HTTPS hoặc chọn lại nguồn đã quét từ danh sách, rồi bấm **Quét nguồn**. Tab **Dự án** hiển thị các mã căn của tab Sheet đang chọn và lý do nếu không đọc được căn. Chọn một căn có dữ liệu đọc được rồi bấm **Đọc căn đã chọn**, hoặc nhập mã căn và bấm **Đọc dữ liệu**. Tab **Kiểm tra nguồn** hiển thị các trường đã tìm được và trường còn thiếu. Có thể dùng **Chọn ảnh khác** để lấy ảnh trên máy hoặc điền View khi nguồn thiếu.
-4. Mặc định tool lấy ảnh chính. Bật **Tất cả ảnh từ Drive** để lấy các ảnh PNG, JPEG và WebP ngay trong thư mục của căn, gồm cả ảnh phương án thanh toán nếu có. Nếu nguồn trỏ đến một tệp ảnh, tool lấy tệp đó.
-5. Bấm **Xem trước ảnh** để xem từng tệp theo thứ tự gửi. Kiểm tra nội dung, bấm **Gửi thông báo** rồi xác nhận. Tool gửi chữ trước, gửi riêng ảnh chính và gom các ảnh phụ vào một cụm khi có từ hai ảnh phụ trở lên.
-
-Để xem bản tin hoặc kiểm tra một nguồn từ PowerShell:
-
-```powershell
-.\.venv\Scripts\python.exe daily_notice.py --unit BE601.S03
-.\.venv\Scripts\python.exe daily_notice.py --scan-source --source-url 'https://...'
+```text
+zalo_bot/
+  __main__.py          Khởi động giao diện và kiểm tra webhook
+  paths.py             Đường dẫn tài nguyên và dữ liệu cục bộ
+  daily_notice.py      Soạn thông báo và giao diện dòng lệnh
+  sheet_webhook.py     Xác thực, xử lý yêu cầu và lưu trạng thái
+  ui/                  Cửa sổ Qt, hộp thoại webhook và giao diện QSS
+  integrations/        Đọc nguồn, tải ảnh Drive và thao tác với Zalo Web
+apps-script/Code.gs    Mẫu cho Google Apps Script
+scripts/               Công cụ đóng gói Windows
+tests/                 Kiểm thử tự động
+docs/                  Hướng dẫn sử dụng, cấu hình và kiểm thử
 ```
 
-Dùng `--source-url` để đọc hoặc gửi từ nguồn riêng. Tin gửi cần một mã căn duy nhất, dự án hoặc phân khu, diện tích, giá trước VAT và ít nhất một ảnh hợp lệ. Trạng thái giỏ hiển thị để đối chiếu khi xác nhận gửi. Xem [hướng dẫn kiểm thử](TEST_GUIDE.md).
+**Khi cập nhật từ bản cũ**, giữ nguyên `.zalo-bot` ở gốc repo. Bản EXE tiếp tục dùng `%LOCALAPPDATA%\ZaloBot`. Hai bản có phiên đăng nhập, khóa và lịch sử riêng. Không cần cài lại trigger chỉ vì chuyển thư mục mã nguồn. Nếu có tác vụ gọi trực tiếp `daily_notice.py`, đổi thành `python -m zalo_bot.daily_notice` và chạy tại thư mục gốc.
 
-## Chuẩn bị chạy theo lịch
-
-Lệnh `--send` xử lý một mã căn chỉ định. Để chạy tự động nhiều căn, cần cấu hình nguồn và tab Sheet, nhóm nhận theo dự án, lịch quét và quy tắc chọn căn. Trình chạy theo lịch cần phiên Zalo Web hợp lệ, kiểm tra lại dữ liệu và ảnh trước khi gửi, lưu kết quả từng lượt để chống gửi trùng và ghi nhận riêng trường hợp gửi chữ thành công nhưng gửi ảnh lỗi.
+Không đưa phiên đăng nhập, khóa webhook, token Cloudflare hay tệp cấu hình thật vào Git.

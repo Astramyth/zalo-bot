@@ -18,11 +18,13 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from zalo_bot.activity import rejected
 from zalo_bot.daily_notice import ShopNotice, format_notice
-from zalo_bot.integrations.data_sources import clean_text, spreadsheet_link
+from zalo_bot.integrations.data_sources import clean_text, promotion_text, spreadsheet_link
 from zalo_bot.integrations.project_photos import drive_item, fetch_project_photos
 from zalo_bot.integrations.zalo_web import run_zalo
 from zalo_bot.paths import SCRIPT_PATH, STYLE_PATH
+from zalo_bot.schedules import check_plan, init_schedules, plan_action
 
 PORT = 8765
 PATH = "/webhook/post"
@@ -71,6 +73,13 @@ def source_ids(url):
     return link[0].split("/")[-1], link[1]
 
 
+def source_tabs(urls):
+    tabs = tuple(dict.fromkeys(source_ids(line) for line in urls.splitlines() if line.strip()))
+    if not tabs:
+        raise ValueError("Nhập ít nhất một đường dẫn Google Sheets có gid.")
+    return tabs
+
+
 def report_from_row(row):
     if not isinstance(row, dict) or any(not isinstance(v, str) or len(v) > 1000 for v in row.values()):
         raise ValueError("Dòng dữ liệu không hợp lệ.")
@@ -81,26 +90,33 @@ def report_from_row(row):
     unit = field("unit").upper()
     if not re.fullmatch(r"[\w][\w./-]{1,69}", unit) or not any(c.isdigit() for c in unit):
         raise ValueError("Kiểm tra mã căn cột C.")
-    if field("stock").casefold() not in {"", "còn hàng", "còn trống", "đang bán"}:
-        raise ValueError("Trạng thái giỏ không cho phép đăng.")
     if field("blocked") != "no":
         raise ValueError("Căn đã bán hoặc đang book.")
+    if field("stock").casefold() == "check admin":
+        raise ValueError("Check Admin · Xác nhận tình trạng căn với quản lý.")
+    if field("stock").casefold() not in {"", "còn hàng", "còn trống", "đang bán"}:
+        raise ValueError("Trạng thái giỏ không cho phép đăng.")
     if not field("project") or not re.fullmatch(r"[1-9]\d{0,15}", field("price")):
-        raise ValueError("Kiểm tra phân khu và giá trước VAT ở cột M.")
+        raise ValueError("Kiểm tra phân khu và giá bán chưa VAT.")
     for area in (field("area"), field("building") or "1"):
         if not re.fullmatch(r"\d{1,8}(?:\.\d{1,10})?", area) or float(area) <= 0:
-            raise ValueError("Kiểm tra diện tích đất và diện tích xây dựng.")
+            raise ValueError("Kiểm tra diện tích căn.")
     photo = drive_item(field("photo"))
     if not photo:
-        raise ValueError("Thiếu link ảnh Drive hợp lệ ở cột W.")
-    return ShopNotice(unit, field("project"), field("area").replace(".", ","), field("kind"),
-                      format(int(field("price")), ",").replace(",", "."), photo, "Diện tích đất",
-                      stock_status=field("stock"), building_area=field("building").replace(".", ","))
+        raise ValueError("Thiếu link ảnh Drive hợp lệ ở cột Hình căn.")
+    kind = field("kind")
+    if kind.casefold() in {"shop", "shop khối đế"}:
+        kind = "Shop khối đế"
+    area_label = "Diện tích tim tường" if field("areaType") == "tim" else "Diện tích đất"
+    return ShopNotice(unit, field("project"), field("area").replace(".", ","), kind,
+                      format(int(field("price")), ",").replace(",", "."), photo, area_label,
+                      stock_status=field("stock"), building_area=field("building").replace(".", ","),
+                      promotion=promotion_text(field("promotion")))
 
 
 class Webhook:
     def __init__(self, directory, url, group, live, executor, log, all_photos=False):
-        self.source = source_ids(url)
+        self.sources = source_tabs(url)
         self.group = " ".join(group.split())
         if live and not self.group:
             raise ValueError("Nhập nhóm nhận trước khi bật gửi thật.")
@@ -120,6 +136,9 @@ class Webhook:
         return db
 
     def start(self, port=PORT):
+        self.started_at = int(time.time())
+        self.last_contact = None
+        self.contacts = {}
         # Bind before recovery so another running instance cannot lose its queue.
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", port))
@@ -128,6 +147,7 @@ class Webhook:
                 db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                     id TEXT PRIMARY KEY, fingerprint TEXT, source TEXT, unit TEXT, target TEXT,
                     live INTEGER, state TEXT, detail TEXT, created INTEGER)""")
+                init_schedules(db)
                 db.execute("""UPDATE jobs SET state='REVIEW', detail='Bot đã khởi động lại. Kiểm tra nhóm.'
                               WHERE state IN ('QUEUED','READY','SENDING')""")
             config = uvicorn.Config(self.app, log_config=None, access_log=False, proxy_headers=False,
@@ -158,6 +178,10 @@ class Webhook:
         with self.lock:
             return bool(self.pending)
 
+    def contact(self, data):
+        self.last_contact = int(time.time())
+        self.contacts[data["spreadsheetId"], data["gid"]] = self.last_contact
+
     async def handle(self, request: Request):
         if not request.headers.get("content-type", "").lower().startswith("application/json"):
             raise HTTPException(415)
@@ -174,30 +198,43 @@ class Webhook:
             data = json.loads(body.decode("utf-8"))
             if type(data.get("timestamp")) is not int or abs(time.time() - data["timestamp"]) > 120:
                 raise HTTPException(401)
-            if (data["spreadsheetId"], data["gid"]) != self.source or data["live"] is not self.live:
+            if (data["spreadsheetId"], data["gid"]) not in self.sources or data["live"] is not self.live:
                 raise HTTPException(403)
             if data["action"] == "PING":
+                self.contact(data)
                 return {"state": "OK", "live": self.live}
             request_id = str(UUID(data["requestId"]))
-            if data["action"] not in ("POST_UNIT", "STATUS", "CONFIRM"):
+            if data["action"] not in ("POST_UNIT", "STATUS", "CONFIRM", "PLAN", "CLOSE_PLAN", "POLL"):
                 raise HTTPException(400)
             with self.lock:
                 if not self.accepting:
                     raise HTTPException(503)
-                return self.dispatch(request_id, data)
+                response = self.dispatch(request_id, data)
+                self.contact(data)
+                return response
         except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
             raise HTTPException(400) from None
 
     def dispatch(self, request_id, data):
         action = data["action"]
+        source = (data["spreadsheetId"], data["gid"])
         with closing(self.connect()) as db:
+            if action in ("PLAN", "CLOSE_PLAN", "POLL"):
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT 1 FROM jobs WHERE id=?", (request_id,)).fetchone():
+                    raise HTTPException(409)
+                result = plan_action(db, data, request_id, self.group, self.live, self.started_at, self.sources)
+                db.commit()
+                return result
             existing = db.execute("SELECT * FROM jobs WHERE id=?", (request_id,)).fetchone()
+            if existing and existing["source"] != "/".join(source):
+                raise HTTPException(409)
             if action == "STATUS":
                 if not existing:
                     raise HTTPException(404)
                 return {"state": existing["state"], "detail": existing["detail"]}
             row = data["row"]
-            fingerprint = hashlib.sha256(json.dumps([self.source, self.group, self.live, row],
+            fingerprint = hashlib.sha256(json.dumps([source, self.group, self.live, row],
                                                      sort_keys=True).encode()).hexdigest()
             if existing:
                 if existing["fingerprint"] != fingerprint:
@@ -207,22 +244,33 @@ class Webhook:
                 return {"state": existing["state"], "detail": existing["detail"]}
             if action != "POST_UNIT":
                 raise HTTPException(404)
+            db.execute("BEGIN IMMEDIATE")
+            check_plan(db, data, request_id, self.group, self.live)
             try:
                 report = report_from_row(row)
             except ValueError as error:
+                # Scheduled errors already appear in the ledger through CLOSE_PLAN.
+                if data.get("planDue") is None:
+                    rejected(db, request_id, row, self.group, self.live, str(error))
+                    db.commit()
                 return {"state": "ERROR", "detail": str(error)}
             if db.execute("SELECT 1 FROM jobs WHERE unit=? AND state IN ('QUEUED','READY','SENDING')",
                           (report.unit,)).fetchone():
                 raise HTTPException(409)
             db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?)",
-                       (request_id, fingerprint, "/".join(self.source), report.unit, self.group,
+                       (request_id, fingerprint, "/".join(source), report.unit, self.group,
                         self.live, "QUEUED", "Đang chờ", int(time.time())))
+            db.execute("UPDATE schedules SET state='DISPATCHED',updated=? WHERE id=?",
+                       (int(time.time()), request_id))
+            db.commit()
             self.pending[request_id] = threading.Event()
             try:
                 self.executor.submit(self.process, request_id, report, time.monotonic())
             except RuntimeError:
                 self.pending.pop(request_id, None)
                 db.execute("DELETE FROM jobs WHERE id=?", (request_id,))
+                db.execute("UPDATE schedules SET state='ERROR',detail='Không tạo được lệnh gửi.' WHERE id=?",
+                           (request_id,))
                 raise HTTPException(503) from None
             return JSONResponse({"state": "QUEUED"}, status_code=202)
 

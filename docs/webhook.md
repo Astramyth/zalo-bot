@@ -1,12 +1,43 @@
-# Đăng từ giỏ hàng HVB qua Cloudflare Tunnel
+# Đăng từ giỏ hàng HVB và VHGP qua Cloudflare Tunnel
 
 [Trang chủ](../README.md) · [Hướng dẫn sử dụng](huong-dan-su-dung.md) · [Kiểm thử](kiem-thu.md)
 
-Mỗi máy nhận bài từ một tab và gửi vào một nhóm tại một thời điểm. Khi không có yêu cầu, bot không quét Sheets. Chỉ trong lúc xử lý một lần tick, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AC giữ kết quả kể cả khi đóng hộp thoại webhook.
+Mỗi máy nhận bài từ các tab đã chọn và gửi vào một nhóm tại một thời điểm. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AC giữ kết quả kể cả khi chuyển trang.
+
+## Nâng cấp để hẹn giờ
+
+Cập nhật ứng dụng, sao chép lại `Code.gs` từ trang **Kết nối** và giữ nguyên Script Properties. Với bảng đã có AB–AC, chạy `setupSchedules` một lần. Với bảng mới, `setup` đã bao gồm bước này. Hàm tạo cột AD, chèn cột mới nếu AD đã có dữ liệu và cài một trigger theo thời gian `processSchedules` cho toàn dự án. Không tạo thêm trigger cho từng dòng.
+
+AD dùng văn bản dạng `dd/MM/yyyy HH:mm` theo UTC+7. Bot lưu giờ, mã căn, tab, nhóm và chế độ vào `webhook.sqlite3`. Khi có lịch, Apps Script hỏi máy bot mỗi phút. Các nút đổi giờ và hủy trên máy được đồng bộ trong lượt kiểm tra tiếp theo. Bot không tự gửi bù nếu khởi động sau giờ hẹn hoặc chưa nhận được lượt kiểm tra trong 2 phút từ giờ hẹn. Các lịch cùng đợt đã được tiếp nhận đúng giờ tiếp tục xếp hàng. Giữ nguyên ghi chú ở AC để đối chiếu lịch khi sắp xếp bảng.
+
+Nếu đổi nhóm nhận hoặc chế độ, các lịch cũ không được chuyển sang nhóm hoặc chế độ mới. Hủy các lịch đang chờ trước khi đổi. Khi gỡ tích hợp, xóa cả trigger theo giờ và các trigger chỉnh sửa.
+
+### Cài menu chọn ngày giờ trên Google Sheets
+
+Mỗi file Google Sheets dùng một bản [ZaloPicker.gs](../apps-script/ZaloPicker.gs) trong **Extensions → Apps Script** của chính file đó. Tạo tệp riêng, giữ nguyên các hàm đang dùng. Điền các gid dạng số vào `ZALO_PICKER_TABS`, ví dụ `[648542232, 2114237994]`. Nếu đã có `onOpen`, gộp phần tạo menu vào hàm hiện có. Với dự án chỉ chứa popup, thêm `/** @OnlyCurrentDoc */` trên cùng để giới hạn quyền bảng tính. Không đưa khóa hay URL webhook vào mã popup.
+
+Lưu và tải lại bảng. Chọn một dòng căn, mở **Hẹn giờ Zalo → Chọn ngày và giờ đăng**. Nếu thêm vào dự án đang chạy trigger, kiểm tra quyền của tài khoản cài trigger rồi chạy `testWebhook`. Tránh cấp quyền ngoài phạm vi cần thiết. [Google hướng dẫn về hộp thoại](https://developers.google.com/apps-script/guides/dialogs) và [quyền thực thi](https://developers.google.com/apps-script/guides/services/authorization).
+
+Popup chỉ ghi văn bản vào AD. [Chỉnh sửa bằng script không kích hoạt onEdit](https://developers.google.com/apps-script/guides/triggers). Người đăng tích AB bằng tay để xác nhận lịch.
+
+### Mở lịch bằng ô vuông ở AD
+
+Trong dự án xử lý `postOnEdit`, thêm cả `ZaloPicker.gs` với danh sách gid của tất cả tab được phép mở lịch. Dùng `Code.gs` có hàm `setupZaloButtons`. Sau khi đã cài AB–AD, chạy `setupZaloButtons` một lần. Chạy lại khi bổ sung nhiều dòng mới. Không cần cài thêm trigger chỉnh sửa. Giữ menu từng file để dùng dự phòng.
+
+Nút AD dùng quy tắc checkbox tùy chỉnh có giá trị tích là `CHỌN GIỜ`, giá trị bỏ tích là ô trống. Trigger hiện có nhận thao tác này, xóa dấu tích và mở lịch cho đúng dòng. Khi chọn xong, giờ thay cho nút. Khi người dùng xóa giờ hoặc bot gửi thành công, nút hiện lại. Hàm cài chỉ bổ sung quy tắc cho ô AD trống trên dòng có mã căn, bỏ qua công thức và quy tắc đang có.
 
 ## Khi nào bot nhận được yêu cầu?
 
-Hàm `postOnEdit` chạy khi người dùng chỉnh sửa bảng. Hàm chỉ gửi yêu cầu cho file và tab đã cấu hình, khi một ô checkbox ở **AB từ hàng 5** chuyển sang được tích và tiêu đề AB4, AC4 vẫn đúng. Bỏ tích, sửa giá, tích trên tab khác hoặc dán một vùng nhiều ô đều không tạo lệnh đăng.
+Hàm `postOnEdit` chỉ xử lý một ô trên tab đã cấu hình khi các tiêu đề AB–AD vẫn đúng. Tích **AB dưới hàng tiêu đề** để đăng ngay nếu AD trống, hoặc đặt lịch nếu AD có giờ trong tương lai. Sửa AD khi đang hẹn để đổi giờ. Bỏ tích AB hoặc xóa giờ đang hẹn sẽ hủy lịch. Sửa giá, tích trên tab khác hoặc dán một vùng nhiều ô đều không tạo lệnh đăng.
+
+| Mẫu giỏ | Tiêu đề | Ô đăng đầu tiên | Diện tích | Giá trước VAT | Hình căn | Giỏ |
+|---|---|---|---|---|---|---|
+| HVB độc quyền và GHC | 4 | AB5 | J, K | M | W | X |
+| VHGP GHC CĐT | 8 | AB9 | H | J | X | V |
+| VHGP Shop CĐT | 9 | AB10 | H | J | V | U |
+| VHGP Shop ĐQ | 9 | AB10 | H | J | T | S |
+
+Apps Script đọc theo tên cột, kể cả cột ẩn. Cột **Chương trình ưu đãi** (L ở HVB) là tùy chọn. Khi nâng cấp, cập nhật cả ứng dụng Windows và mã Apps Script, giữ nguyên ID file, gid, các thuộc tính và trigger đã có. Nếu tab mới có AB–AC, chạy `setupSchedules` để thêm AD.
 
 ```mermaid
 sequenceDiagram
@@ -40,20 +71,20 @@ Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu c�
 
 ## 1. Mở bot ở chế độ thử
 
-1. Mở `ThongBaoZalo-Webhook.exe` hoặc [chạy từ mã nguồn](../README.md#cài-đặt-và-chạy-từ-mã-nguồn). Bot ghi nhớ URL tab khi bật webhook. Có thể điền sẵn một URL trong `webhook-source.txt` cạnh EXE cho lần đầu sử dụng.
-2. Mở **Webhook**. So sánh URL với bản sao trên Drive, đúng tab **Độc quyền GH HVB**. Dùng URL trên thanh địa chỉ có `gid`. Nút **Sao chép Apps Script** tự điền ID file và gid từ URL này.
+1. Mở `ThongBaoZalo-Webhook.exe` hoặc [chạy từ mã nguồn](../README.md#cài-đặt-và-chạy-từ-mã-nguồn). Bot ghi nhớ danh sách trong `webhook-tabs.txt` khi bật webhook. Có thể điền sẵn tệp này cạnh EXE cho lần đầu sử dụng. Bot vẫn đọc `webhook-source.txt` cũ nếu chưa có danh sách.
+2. Mở **Kết nối**. Dán URL từng tab trên một dòng, có `gid`. Nút **Sao chép Apps Script** tự điền ID file và gid của từng tab. Khi thêm tab, cập nhật cả danh sách trên ứng dụng và mã Apps Script rồi chạy `setup`. Mỗi file chỉ cần một trigger cho tất cả các tab được phép.
 3. Bỏ chọn **Gửi thật**. Chọn cách kết nối bên dưới rồi bấm **Bật webhook**.
    - **Tên miền cố định** — [Cấu hình tunnel trên máy](#5-tunnel-cố-định-cho-máy-windows) và **bỏ chọn Mở Cloudflare Quick Tunnel**. Bot hiển thị địa chỉ cục bộ. Dùng URL HTTPS của tên miền đã cấu hình cho Apps Script.
    - **Thử nhanh** — Chọn **Mở Cloudflare Quick Tunnel**, chờ địa chỉ dạng `https://….trycloudflare.com/webhook/post`. Khi có URL, bấm **Sao chép URL**.
-4. Giữ ứng dụng chạy. Có thể đóng riêng hộp thoại Webhook. Trong lúc đang chạy, nhóm nhận, tab và tùy chọn ảnh được giữ theo lúc bật. Muốn đổi thì dừng webhook và bật lại.
+4. Giữ ứng dụng chạy. Có thể chuyển về **Tổng quan**. Trong lúc đang chạy, nhóm nhận, tab và tùy chọn ảnh được giữ theo lúc bật. Muốn đổi thì dừng webhook và bật lại.
 
 [Quick Tunnel của Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) cấp URL tạm, không yêu cầu tên miền, tài khoản hay token Cloudflare. URL có thể đổi sau mỗi lần khởi động. Chỉ dùng để thử. Đường dẫn này công khai, mọi lệnh gửi đến bot đều cần chữ ký HMAC.
 
 ## 2. Cài Apps Script một lần
 
-1. Mở [dự án riêng tại Apps Script](https://script.google.com/home/projects/create) bằng tài khoản có quyền sửa bản sao. Không chia sẻ quyền sửa dự án script. Editor của Sheet chỉ cần quyền sửa ô AB. Tránh đặt khóa trong bảng tính hoặc dự án gắn với bảng tính có nhiều người cùng chỉnh sửa.
-2. Bấm **Sao chép Apps Script** ở bot. Dán vào `Code.gs` của dự án mới và lưu. Kiểm tra hai dòng `FILE_ID`, `TAB_ID`. Nếu dùng [tệp mẫu trong repo](../apps-script/Code.gs), thay `YOUR_SPREADSHEET_ID` bằng ID giữa `/d/` và `/edit` trong URL Sheet, thay `YOUR_GID` bằng số sau `gid=`.
-3. Trong **Editor → Services → +**, thêm **Google Sheets API** với tên `Sheets`. Bước này cho phép [đọc thẻ Drive trong cột W](https://developers.google.com/workspace/sheets/api/guides/chips). Với dự án Google Cloud tự chọn, [bật thêm Sheets API trong Cloud Console](https://developers.google.com/apps-script/guides/services/advanced).
+1. Mở [dự án riêng tại Apps Script](https://script.google.com/home/projects/create) bằng tài khoản có quyền sửa bản sao. Không chia sẻ quyền sửa dự án script. Người đăng cần quyền sửa AB và quyền sửa AD nếu muốn hẹn giờ. Tránh đặt khóa trong bảng tính hoặc dự án gắn với bảng tính có nhiều người cùng chỉnh sửa.
+2. Bấm **Sao chép Apps Script** ở bot. Dán vào `Code.gs` của dự án và lưu. Kiểm tra `FILE_ID`, `TAB_ID` của tab đầu tiên và các cặp `["ID file", "gid"]` trong `OTHER_TABS` của [tệp mẫu](../apps-script/Code.gs).
+3. Trong **Editor → Services → +**, thêm **Google Sheets API** với tên `Sheets`. Bước này cho phép [đọc thẻ Drive trong cột Hình căn](https://developers.google.com/workspace/sheets/api/guides/chips). Với dự án Google Cloud tự chọn, [bật thêm Sheets API trong Cloud Console](https://developers.google.com/apps-script/guides/services/advanced).
 4. Vào **Project Settings → Script Properties → Add script property** và điền theo bảng sau. [Hướng dẫn của Google](https://developers.google.com/apps-script/guides/properties).
 
 | Thuộc tính | Giá trị |
@@ -63,20 +94,22 @@ Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu c�
 | `SEND_LIVE` | Bỏ trống hoặc bỏ hẳn thuộc tính này khi thử. |
 
 5. Quay lại **Editor**, chọn `testWebhook` rồi **Run**. Kiểm tra tài khoản và các quyền Google yêu cầu. Nhật ký cần có **Kết nối OK · Chạy thử** và đúng tên tab.
-6. Chọn `setup` rồi **Run** một lần. Hàm chỉ cài khi hàng 4 đúng cấu trúc và cột AB, AC trống hoặc đã có đúng tiêu đề do bot tạo. Hàm tạo checkbox từ AB5, đặt trạng thái ở AC, cài [trình kích hoạt chỉnh sửa](https://developers.google.com/apps-script/guides/triggers/installable) dưới tài khoản cài đặt. Không cần Deploy Web App. Không chạy thủ công `postOnEdit`.
-7. Kiểm tra C5 trên bản sao. Nếu C5 đúng là căn muốn thử và có đủ dữ liệu, tích **AB5**. Chờ AC5 hiện **Thử OK · chưa tải ảnh, chưa gửi Zalo** và AB5 tự bỏ tick. Mở Webhook để xem nội dung đã soạn. Tab GHC thiếu link ảnh sẽ báo lỗi ở AC.
+6. Chọn `setup` rồi **Run** một lần. Hàm chỉ cài khi hàng tiêu đề đúng cấu trúc và cột AB, AC từ hàng này trở xuống trống hoặc đã có đúng tiêu đề do bot tạo. Lần đầu cài trên vùng trống, hàm hiện AB và AC, tạo checkbox bên dưới tiêu đề, đặt trạng thái ở AC và cài [trình kích hoạt chỉnh sửa](https://developers.google.com/apps-script/guides/triggers/installable) dưới tài khoản cài đặt. Không cần Deploy Web App. Không chạy thủ công `postOnEdit`.
+7. Trên bản sao, đối chiếu mã căn ở C và tích **AB** cùng dòng khi đã đủ dữ liệu. Chờ AC hiện **Thử OK · chưa tải ảnh, chưa gửi Zalo** và AB tự bỏ tick. Mở **Kết nối** để xem nội dung đã soạn. Dòng thiếu link ảnh sẽ báo lỗi ở AC.
 
 Luồng thử kiểm tra mã, phân khu, diện tích, giá, trạng thái và định dạng link Drive. Bot không đăng nhập Google để tải ảnh. Khi gửi thật, ảnh Drive cần cho phép bot tải bằng link. Không cần công khai bản giỏ hàng. Chỉ nội dung dùng để soạn tin của dòng được tick, thông tin định danh và liên kết ảnh đi qua tunnel. Google cấp quyền đọc bảng tính cho tài khoản cài trigger.
 
 ## 3. Khi muốn thử gửi thật vào nhóm kiểm thử
 
+Nếu đã thiết lập tunnel cố định, phiên Zalo, danh sách tab và Apps Script, có thể mở ứng dụng với tham số `--live-group "TEST BOT"`. Tùy chọn này **bật gửi thật ngay** cho toàn bộ danh sách đã lưu, không mở Quick Tunnel và không hỏi lại tên nhóm. Mở ứng dụng bình thường để tự chọn chế độ trước khi bật.
+
 1. Dừng webhook, đăng nhập Zalo, nhập đúng tên nhóm thử ở màn hình chính và bấm **Kiểm tra nhóm**. Kiểm tra tùy chọn **Tất cả ảnh từ Drive**.
-2. Trong Webhook chọn **Gửi thật**, bật lại, kiểm tra tên nhóm trước khi xác nhận. Cập nhật `WEBHOOK_URL` nếu URL đổi.
-3. Trong Apps Script, chạy `enableTestBot` bằng tài khoản đã chạy `setup`. Hàm kiểm tra kết nối gửi thật và một trigger `postOnEdit` cho file, đặt `SEND_LIVE` thành `YES`, rồi gọi `testWebhook`. Nhật ký cần hiện **Kết nối OK · GỬI THẬT** và đúng tab. Hàm không kiểm tra tên nhóm, nhóm nhận do máy bot quyết định. Từ đây mỗi lần editor tick là một lệnh gửi thật, không có hộp thoại xác nhận từng bài.
+2. Trong **Kết nối** chọn **Gửi thật**, bật lại, kiểm tra tên nhóm trước khi xác nhận. Cập nhật `WEBHOOK_URL` nếu URL đổi.
+3. Trong Apps Script, chạy `enableTestBot` bằng tài khoản đã chạy `setup`. Hàm kiểm tra kết nối gửi thật trên từng tab và một trigger `postOnEdit` cho mỗi file, sau đó đặt `SEND_LIVE` thành `YES`. Nhật ký cần hiện **Kết nối OK · GỬI THẬT** và đúng tên các tab. Hàm không kiểm tra tên nhóm, nhóm nhận do máy bot quyết định. Từ đây mỗi lần editor tick là một lệnh gửi thật, không có hộp thoại xác nhận từng bài.
 4. Chỉ tick một ô mỗi lần. Khi tải ảnh xong, script kiểm tra lại dòng và checkbox. Nếu dữ liệu thay đổi, bot hủy trước khi gửi. Sau khi đã xác nhận gửi, bỏ tick không thu hồi được tin.
 5. Để quay về chạy thử, xóa `SEND_LIVE`, dừng webhook và bật lại với **Gửi thật** tắt. Nếu muốn gỡ tích hợp, xóa trigger `postOnEdit` trong mục **Triggers** của Apps Script và dừng webhook.
 
-Các cột dùng cho HVB gồm B phân khu, C mã căn, I loại, J/K diện tích, M giá trước VAT, W ảnh và X tình trạng. Màu đỏ, vàng, vàng nhạt ở C hoặc X chặn gửi. Trạng thái X chỉ chấp nhận trống, còn hàng, còn trống hoặc đang bán. **Ô X trống được hiểu là có thể đăng nếu không có màu chặn.** Kiểm tra quy ước này trước khi chạy thật. Đừng sắp xếp hoặc sửa cấu trúc bảng trong khi đang xử lý.
+Webhook chặn màu đỏ, vàng, vàng nhạt ở mã căn hoặc cột GIỎ. Với HVB, ô GIỎ được phép trống hoặc ghi còn hàng, còn trống, đang bán. Với VHGP, màu trắng cần **Check Admin** nếu chưa có chữ xác nhận còn hàng. Ngày trong GIỎ được bỏ qua khi cả mã căn và GIỎ có màu theo chú thích có hình căn hoặc có link hình căn + PTG. Luôn kiểm tra quy ước màu trước khi chạy thật. Đừng sắp xếp hoặc sửa cấu trúc bảng trong khi đang xử lý.
 
 ## 4. Khóa, lỗi và khôi phục
 

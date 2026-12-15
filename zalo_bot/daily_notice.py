@@ -9,7 +9,9 @@ from urllib.error import URLError
 
 from bs4 import BeautifulSoup
 
-from zalo_bot.integrations.data_sources import FIELDS, READ_FIELDS, NoticeUnit, clean_text, inventory_rows, read_inventory, scan_source
+from zalo_bot.integrations.data_sources import (
+    FIELDS, READ_FIELDS, NoticeUnit, clean_text, inventory_rows, promotion_text, read_inventory, scan_source,
+)
 from zalo_bot.integrations.project_photos import DriveItem, drive_item, fetch_project_photos
 from zalo_bot.integrations.zalo_web import run_zalo
 
@@ -36,6 +38,7 @@ class ShopNotice:
     view: str = ""
     stock_status: str = "Chưa xác định"
     building_area: str = ""
+    promotion: str = ""
 
     @property
     def message(self):
@@ -84,6 +87,8 @@ def format_notice(report, description="", view=""):
     if report.kind:
         fields.append(("🏬 Loại hình", report.kind))
     fields.append(("💵 Giá trước VAT", f"{report.price} VNĐ"))
+    if report.promotion:
+        fields.append(("🎁 Chương trình ưu đãi", report.promotion))
     if view:
         fields.append(("🌳 View", view))
     heading = (TextRun("🔥 SIÊU HOT ", True), TextRun(report.kind.upper(), True, green),
@@ -175,6 +180,8 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
 
     area = re.sub(r"\s*m(?:²|2)$", "", field("area"), flags=re.I)
     building_area = re.sub(r"\s*m(?:²|2)$", "", field("building_area"), flags=re.I)
+    if re.fullmatch(r"\d+\.\d{1,2}", building_area):
+        building_area = building_area.replace(".", ",")
     price = re.sub(r"\s*(?:VNĐ|VND|đ)$", "", field("price"), flags=re.I)
     if not re.fullmatch(r"[0-9]+(?:,[0-9]+)?", area) or float(area.replace(",", ".")) <= 0:
         raise ValueError(f"Diện tích của {unit_code} không hợp lệ.")
@@ -189,7 +196,7 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
     area_header = headers[indexes["area"]].casefold()
     area_label = "Diện tích tim tường" if "tim" in area_header else ("Diện tích đất" if "đất" in area_header else "Diện tích")
     return ShopNotice(unit_code, project, area, unit_type, price, photo_link, area_label, field("view"), status,
-                      building_area)
+                      building_area, promotion_text(field("promotion")))
 
 
 def assess_notice_units(sheet, headers, indexes, rows):

@@ -15,6 +15,12 @@ Tạo `.venv` và cài thư viện theo [hướng dẫn cài đặt](../README.m
 
 Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra gửi thật bên dưới cần một tài khoản thử nghiệm đã vào nhóm `TEST BOT`.
 
+### Kiểm tra ưu đãi và các mẫu giỏ hàng
+
+1. Dùng **Quét nguồn** trên bản sao HVB. Đọc căn có nội dung trong **Chương trình ưu đãi** và kiểm tra đúng một dòng 🎁 sau giá. Thử thêm một căn có dấu `-` và một căn có ô trống. Hai tin này phải bỏ hẳn dòng ưu đãi.
+2. Kiểm tra GHC với một căn Bạch Vân. Đối chiếu mã căn, diện tích đất và diện tích xây dựng. Nếu thiếu link Drive, ứng dụng vẫn xem được nội dung, còn webhook phải báo thiếu ảnh.
+3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
+
 ### Kiểm tra checkbox trên bản sao HVB
 
 1. Làm theo [cấu hình webhook](webhook.md) ở chế độ thử. Chạy `testWebhook` và kiểm tra tên tab trong nhật ký. Dùng Node.js khi chạy bộ test ở trên để kiểm tra cả hàm `postOnEdit` mô phỏng.

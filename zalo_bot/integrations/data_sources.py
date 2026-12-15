@@ -21,6 +21,7 @@ FIELDS = {
     "price": ("Giá trước VAT", "Giá chưa VAT", "Giá bán chưa VAT", "Tổng giá (Chưa VAT", "Tổng giá nhà (chưa VAT"),
     "stock": ("Trạng thái giỏ hàng", "Giỏ", "Giỏ hàng", "Trạng thái", "Tình trạng"),
     "building_area": ("Diện tích xây dựng", "DT xây dựng", "DT XD"),
+    "promotion": ("Chương trình ưu đãi",),
     "photo": ("Ảnh căn", "Hình căn", "Ảnh", "Link ảnh", "PTG"),
     "view": ("View", "Tầm nhìn", "Hướng view"),
 }
@@ -54,6 +55,11 @@ class SourceScan:
 
 def clean_text(value):
     return " ".join(normalize("NFC", value).split())
+
+
+def promotion_text(value):
+    text = clean_text(value)
+    return "" if re.fullmatch(r"[-–—−\s]+|0(?:[.,]0+)?%?", text) else text
 
 
 def public_url(value):
@@ -115,7 +121,39 @@ def sheet_tabs(html):
 
 
 def sheet_page(base, gid):
-    return read_html(f"{base}/htmlview/sheet?headers=true&gid={gid}")
+    html = read_html(f"{base}/htmlview/sheet?headers=true&gid={gid}")
+    # Google omits hidden columns from htmlview. HVB GHC hides L between DT XD and price.
+    if f'id="{gid}C11"' in html or f'id="{gid}C10"' not in html or f'id="{gid}C12"' not in html:
+        return html
+    doc = BeautifulSoup(html, "html.parser")
+    _, columns, rows = inventory_rows(doc)
+    if not rows or "promotion" in columns or "building_area" not in columns:
+        return html
+    extra = read_html(f"{base}/gviz/tq?tqx=out:html&headers=1&range=C4:L&gid={gid}&tq=select%20C%2CL")
+    _, fields, offers = inventory_rows(BeautifulSoup(extra, "html.parser"))
+    if fields.get("unit") != 0 or fields.get("promotion") != 1:
+        return html
+    by_code = {}
+    for cells in offers:
+        code = clean_text(cells[0].get_text()).upper()
+        if code in by_code:
+            raise ValueError(f"Mã căn {code} trùng trong cột ưu đãi.")
+        by_code[code] = clean_text(cells[1].get_text(" ", strip=True))
+    # Join by unit, since the sheet may have been sorted between the two reads.
+    header = rows[0][0].parent.find_previous_sibling("tr")
+    while header and "unit" not in match_columns([clean_text(c.get_text(" ", strip=True)) for c in row_cells(header)]):
+        header = header.find_previous_sibling("tr")
+    if not header:
+        return html
+    label = doc.new_tag("td")
+    label.string = FIELDS["promotion"][0]
+    header.insert(0, label)
+    for cells in rows:
+        code = clean_text(cells[columns["unit"]].get_text()).upper()
+        cell = doc.new_tag("td")
+        cell.string = by_code.get(code, "")
+        cells[0].parent.insert(0, cell)
+    return str(doc)
 
 
 def row_cells(row):
@@ -134,7 +172,9 @@ def match_columns(headers):
     # Prefer the most explicit header before accepting a prefix such as "Diện tích".
     return {key: index for key, aliases in FIELDS.items() if (
         index := next((i for alias in sorted(aliases, key=len, reverse=True) for i, value in enumerate(normalized)
-                       if value == alias.casefold() or value.startswith(alias.casefold() + " ") or (
+                       if value == alias.casefold() or (
+                           value.startswith(alias.casefold() + " ") and value != "trạng thái zalo"
+                       ) or (
                            key == "price" and alias.endswith("VAT") and value.startswith(alias.casefold() + ".")
                        )), None)) is not None}
 
@@ -177,6 +217,9 @@ def check_inventory(doc, title, tabs=(), gid=None, *, notice_units=None):
             checks.append((names[0], f"{headers[index]} · {found}/{len(rows)} dòng có link Drive"))
         elif key == "stock":
             checks.append((names[0], f"{headers[index]} · Đối chiếu trạng thái hoặc màu theo từng mã"))
+        elif key == "promotion":
+            found = sum(bool(promotion_text(cell.get_text(" ", strip=True))) for cell in cells)
+            checks.append((names[0], f"{found}/{len(rows)} dòng có ưu đãi"))
         else:
             found = sum(bool(cell.get_text(" ", strip=True)) for cell in cells)
             checks.append((names[0], f"{headers[index]} · {found}/{len(rows)} dòng có dữ liệu"))

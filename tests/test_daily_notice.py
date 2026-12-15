@@ -227,6 +227,40 @@ class DailyNoticeTest(unittest.TestCase):
             "💵 Giá trước VAT: 14.554.320.275 VNĐ",
         )
 
+    def test_promotion_uses_its_own_header_and_skips_placeholders(self):
+        def sheet(value):
+            return shop_sheet().replace("<td>GIỎ", "<td>CHƯƠNG<br>TRÌNH ƯU ĐÃI</td><td>GIỎ").replace(
+                "<td>16.144.412.772</td>", f"<td>16.144.412.772</td><td>{value}</td>")
+
+        plain = build_notice(shop_sheet(), "BE601.S03")
+        for empty in ("", "  ", " - ", "—", "–", "0", "0,0%"):
+            self.assertEqual(build_notice(sheet(empty), "BE601.S03"), plain)
+        html = sheet(" CK 5% <br> &amp; quà tặng ")
+        report = parse_shop(html, "BE601.S03")
+        self.assertEqual(report.message, plain + "\n🎁 Chương trình ưu đãi: CK 5% & quà tặng")
+        self.assertIn("CK 5% &amp; quà tặng", format_notice(report).html)
+        with patch("zalo_bot.integrations.data_sources.read_html", return_value=sheet("-")):
+            scan = scan_source("https://example.com/inventory")
+        self.assertIn(("Chương trình ưu đãi", "0/1 dòng có ưu đãi"), scan.checks)
+
+    def test_hidden_hvb_promotion_is_joined_by_unit_not_row_number(self):
+        from zalo_bot.integrations.data_sources import sheet_page
+
+        html = """<table class="waffle">
+            <tr><th id="42C10">K</th><th id="42C12">M</th></tr>
+            <tr><td>Phân khu</td><td>Mã căn</td><td>DT đất</td><td>DT XD</td>
+                <td>Giá bán chưa VAT</td><td>TRẠNG THÁI ZALO</td></tr>
+            <tr><td>Bạch Vân</td><td>ĐLHV-169</td><td>80</td><td>242,6</td>
+                <td>8.734.794.420</td><td>Đã gửi</td></tr></table>"""
+        hidden = """<table><tr><td>Mã căn</td><td>Chương trình ưu đãi</td></tr>
+            <tr><td>ĐLHV-203</td><td>Quà</td></tr>
+            <tr><td>ĐLHV-169</td><td>Giảm 3%</td></tr></table>"""
+        with patch("zalo_bot.integrations.data_sources.read_html", side_effect=[html, hidden]):
+            report = parse_shop(sheet_page("https://docs.google.com/spreadsheets/d/test", "42"), "ĐLHV-169", "GHC")
+        self.assertEqual(report.promotion, "Giảm 3%")
+        self.assertEqual(report.stock_status, "Chưa có trạng thái giỏ hàng")
+        self.assertEqual(report.price, "8.734.794.420")
+
     def test_notice_can_be_built_for_any_stock_status(self):
         expected = build_notice(shop_sheet(), "BE601.S03")
         for html in (shop_sheet("sold"), shop_sheet("locked"), shop_sheet("admin"),

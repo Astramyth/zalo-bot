@@ -16,9 +16,14 @@ def main():
 
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     window = NoticeWindow()
     window.show()
+    if len(sys.argv) == 3 and sys.argv[1] == "--live-group" and sys.argv[2].strip():
+        window.group.setText(sys.argv[2])
+        window.webhook.quick.setChecked(False)
+        window.webhook.live.setChecked(True)
+        window.webhook.start_server()
     return app.exec()
 
 

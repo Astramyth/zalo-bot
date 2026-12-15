@@ -1,6 +1,7 @@
 .playwright-mcp/
 .zalo-bot/
 /webhook-source.txt
+/webhook-tabs.txt
 /webhook.key
 __pycache__/
 .venv/

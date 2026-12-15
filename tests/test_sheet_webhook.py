@@ -13,6 +13,7 @@ from urllib.request import Request, ProxyHandler, build_opener
 from uuid import uuid4
 
 from zalo_bot.paths import SCRIPT_PATH
+from zalo_bot.schedules import change_schedule, list_schedules, local_time
 from zalo_bot.sheet_webhook import PATH, Webhook, report_from_row, secret_key
 
 
@@ -72,7 +73,11 @@ class WebhookTests(unittest.TestCase):
 
     def test_hmac_source_timestamp_and_mode(self):
         self.assertEqual(secret_key(self.root).encode(), self.hook.key)
+        self.assertEqual(self.request("PING", gid="124")[0], 403)
+        self.assertIsNone(self.hook.last_contact)
         self.assertEqual(self.request("PING")[1], {"state": "OK", "live": False})
+        self.assertEqual(self.hook.contacts, {("example", "123"): self.hook.last_contact})
+        self.assertIsNotNone(self.hook.last_contact)
         for changes, code in [({"key": b"wrong"}, 401), ({"gid": "124"}, 403), ({"live": True}, 403),
                               ({"spreadsheetId": "original"}, 403), ({"timestamp": 1}, 401)]:
             self.assertEqual(self.request(**changes)[0], code)
@@ -88,6 +93,93 @@ class WebhookTests(unittest.TestCase):
         self.photos.assert_not_called()
         self.sender.assert_not_called()
 
+    def test_schedule_restart_change_and_cancel_from_desktop(self):
+        due = int(time.time()//60 + 10) * 60
+        plan = dict(unit=ROW["unit"], due=due, tab="GHC", index=5)
+        self.assertEqual(self.request("PLAN", row=plan)[1]["state"], "PLANNED")
+        self.assertEqual(self.request("PLAN", row=plan, requestId=str(uuid4()))[1]["state"], "ERROR")
+        self.assertEqual(self.request(planDue=due)[0], 409)
+        self.hook.stop()
+        self.hook.start(0)
+        self.endpoint = f"http://127.0.0.1:{self.hook.port}{PATH}"
+        self.assertEqual(self.request("POLL")[1], {"active": 1, "plans": []})
+        database = self.hook.database
+        item, = list_schedules(database)
+        self.assertEqual(item["status"], "PLANNED")
+        change_schedule(database, item, due+600)
+        self.assertEqual(self.request("POLL")[1]["plans"][0]["wanted"], due+600)
+        self.request("PLAN", row=dict(plan, due=due+600))
+        with self.assertRaises(ValueError):
+            change_schedule(database, item, 0)
+        change_schedule(database, list_schedules(database)[0], 0)
+        self.assertEqual(self.request("POLL")[1]["plans"][0]["wanted"], 0)
+        self.request("CLOSE_PLAN", row={"state":"CANCELLED", "detail":"Đã hủy"})
+        self.assertEqual(self.request("POLL")[1]["active"], 0)
+        self.assertEqual(self.request(planDue=due+600)[0], 409)
+        self.sender.assert_not_called()
+
+    def test_schedule_due_batch_rechecks_current_data(self):
+        due = int(time.time()//60 + 2) * 60
+        first, second = self.job, str(uuid4())
+        for key, code in [(first, ROW["unit"]), (second, "SV6-33")]:
+            self.request("PLAN", requestId=key, row=dict(unit=code, due=due, tab="GHC", index=5))
+        with patch("time.time", return_value=due+10):
+            self.assertEqual({p["id"] for p in self.request("POLL")[1]["plans"]}, {first, second})
+            self.assertEqual(self.request(planDue=due, row=dict(ROW, blocked="yes"))[1]["state"], "ERROR")
+            self.request("CLOSE_PLAN", row=dict(state="ERROR", detail="Đã bán"))
+            self.job = second
+            updated = dict(ROW, unit="SV6-33", promotion="Ưu đãi mới", price="1000000")
+            self.assertEqual(self.request(row=updated, planDue=due)[0], 202)
+            self.wait_for("TESTED")
+            self.assertIn("Ưu đãi mới", self.logs[0])
+            self.assertIn("1.000.000", self.logs[0])
+            self.assertEqual(self.request("POLL", requestId=str(uuid4()))[1]["active"], 0)
+            self.assertEqual(self.request(row=updated, planDue=due)[1]["state"], "TESTED")
+        self.sender.assert_not_called()
+
+    def test_missed_schedule_is_not_replayed(self):
+        due = int(time.time()//60 + 3) * 60
+        self.request("PLAN", row=dict(unit=ROW["unit"], due=due, tab="GHC", index=5))
+        self.hook.started_at = due+5
+        with patch("time.time", return_value=due+15):
+            self.assertEqual(self.request("POLL")[1]["plans"][0]["state"], "EXPIRED")
+            self.assertEqual(self.request(planDue=due)[0], 409)
+            self.assertEqual(self.request()[0], 409)
+        self.sender.assert_not_called()
+
+    def test_schedule_page_display(self):
+        from PySide6.QtWidgets import QApplication
+        from zalo_bot.ui.schedule_page import SchedulePage
+        app = QApplication.instance() or QApplication([])
+        page = SchedulePage(self.hook.database)
+        due = int(time.time()//60 + 2) * 60
+        self.request("PLAN", row=dict(unit=ROW["unit"], due=due, tab="GHC", index=5))
+        page.refresh()
+        page.table.selectRow(0)
+        self.assertEqual(page.table.item(0,0).text(), local_time(due))
+        self.assertTrue(page.edit_button.isEnabled())
+        page.change(page.selected(), 0)
+        self.assertFalse(page.edit_button.isEnabled())
+        self.assertEqual(page.table.item(0,3).text(), "Chờ hủy")
+        page.close()
+        app.processEvents()
+
+    def test_allowlisted_file_and_gid_pairs_keep_independent_requests(self):
+        second = "https://docs.google.com/spreadsheets/d/other/edit?gid=456"
+        tabs = Webhook(self.root, URL + "\n" + second + "\n" + URL, "TEST BOT", False,
+                       self.executor, self.logs.append)
+        self.assertEqual(tabs.sources, (("example", "123"), ("other", "456")))
+        self.hook.sources = tabs.sources
+        self.assertEqual(self.request("PING", gid="456")[0], 403)
+        self.assertEqual(self.request("PING", spreadsheetId="other")[0], 403)
+        args = dict(spreadsheetId="other", gid="456")
+        self.assertEqual(self.request(**args)[0], 202)
+        self.assertEqual(self.request("STATUS")[0], 409)
+        self.assertEqual(self.request("CONFIRM")[0], 409)
+        self.executor.submit(lambda: None).result(timeout=5)
+        self.assertEqual(self.request("STATUS", **args)[1]["state"], "TESTED")
+        self.sender.assert_not_called()
+
     def test_data_guards(self):
         for change in ({"blocked": "yes"}, {"stock": "Đang book"}, {"stock": "ĐÃ BÁN"},
                        {"photo": ""}, {"photo": "https://example.com/x"}, {"price": "0"}, {"area": "N/A"}):
@@ -95,12 +187,34 @@ class WebhookTests(unittest.TestCase):
         self.assertEqual(report_from_row(ROW).area, "120,5")
         self.sender.assert_not_called()
 
+    def test_rejected_row_visible_once_without_sending(self):
+        from zalo_bot.activity import snapshot
+        self.hook.live = True
+        for _ in range(2):
+            self.assertEqual(self.request(row=dict(ROW, blocked="yes"))[1]["state"], "ERROR")
+        ledger = snapshot(self.hook.database, int(time.time()), 3600, 24)
+        self.assertEqual(ledger.totals, {"ERROR": 1})
+        entry, = ledger.recent
+        self.assertEqual(entry.unit, ROW["unit"])
+        self.assertIn("đã bán", entry.detail)
+        self.sender.assert_not_called()
+
+    def test_promotion_optional_and_vhgp_area(self):
+        for empty in ("", " - ", "—", "0"):
+            self.assertEqual(report_from_row(dict(ROW, promotion=empty)), report_from_row(ROW))
+        report = report_from_row(dict(ROW, areaType="tim", kind="Shop", building="", promotion="  CK  5% "))
+        self.assertIn("🎁 Chương trình ưu đãi: CK 5%", report.message)
+        self.assertIn("Diện tích: 120,5 m²", report.message)
+        self.assertNotIn("Diện tích đất", report.message)
+        self.assertIn("Shop khối đế", report.message)
+
     def test_duplicate_pending_and_changed_snapshot(self):
         self.hook.live = True
         self.request()
         self.wait_for("READY")
         self.assertEqual(self.request(requestId=str(uuid4()))[0], 409)
         self.assertEqual(self.request("CONFIRM", row=dict(ROW, price="999"))[0], 409)
+        self.assertEqual(self.request("CONFIRM", row=dict(ROW, promotion="CK 5%"))[0], 409)
         self.sender.assert_not_called()
         self.request("CONFIRM")
         self.wait_for("SENT")
@@ -128,17 +242,61 @@ class WebhookTests(unittest.TestCase):
             window = NoticeWindow()
             try:
                 dialog = WebhookDialog(window)
-                dialog.url.setText(URL)
+                dialog.url.setPlainText(URL + "\nhttps://docs.google.com/spreadsheets/d/other/edit?gid=456")
                 dialog.copy_script()
                 script = clipboard.return_value.setText.call_args.args[0]
                 self.assertIn("const FILE_ID = 'example';", script)
                 self.assertIn("const TAB_ID = '123';", script)
+                self.assertIn('const OTHER_TABS = [["other", "456"]];', script)
                 self.assertNotIn(self.hook.key.decode(), script)
                 self.assertFalse(dialog.live.isChecked())
                 self.assertTrue(dialog.quick.isChecked())
                 app.processEvents()
             finally:
                 window.close()
+
+    @unittest.skipUnless(shutil.which("node"), "Cần Node để chạy mã Apps Script giả lập")
+    def test_vhgp_layouts_and_stock_legend(self):
+        harness = r"""
+const assert = require('node:assert/strict');
+for (const [header, stock, photo] of [[8,22,24],[9,21,22],[9,19,20]]) {
+  const rows = Array.from({length:10},()=>Array(29).fill(''));
+  const names = rows[header-1], data = Array(27).fill(''), colors = Array(27).fill('#fce5cd');
+  names.splice(1,2,'Phân khu','Mã căn');
+  names.splice(6,5,'Loại căn','DT Tim','DT TT','Giá bán chưa VAT. KPBT','Giá bán gồm VAT');
+  names[11]='Quà tặng vàng'; names[stock-1]='GIỎ'; names[photo-1]='HÌNH CĂN PTG';
+  data[1]='Beverly'; data[2]='BE501.S04'; data[6]='Shop'; data[7]=117.2; data[8]=109.4;
+  data[9]=31752133033; data[11]=1000; data[stock-1]=new Date();
+  const sheet = {getRange(r,c){
+    if (r==='A1:AC10') return {getDisplayValues:()=>rows};
+    if (r==='C'+(header+1)+':C') return {createTextFinder:()=>({matchEntireCell:()=>({findAll:()=>[1]})})};
+    assert.equal(r,header+1);
+    if (c===1) return {getValues:()=>[data],getBackgrounds:()=>[colors]};
+    assert.equal(c,photo);
+    return {getRichTextValue:()=>({getLinkUrl:()=>'https://drive.google.com/drive/folders/example'})};
+  }};
+  const read = ()=>snapshot_(sheet,header+1);
+  assert.deepEqual(read(),{unit:'BE501.S04',project:'Beverly',areaType:'tim',kind:'Shop',area:'117.2',
+    building:'',price:'31752133033',photo:'https://drive.google.com/drive/folders/example',
+    stock:'',blocked:'no',promotion:''});
+  colors[2]='#ffffff';
+  assert.equal(read().stock,'Check Admin');
+  colors[stock-1]='#ff0000';
+  assert.equal(read().blocked,'yes');
+  names[photo-1]='';
+  assert.throws(read,/tiêu đề/);
+}
+"""
+        result = subprocess.run(["node", "-"], input=SCRIPT_PATH.read_text("utf-8") + harness,
+                                capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Cần Node để chạy mã Apps Script giả lập")
+    def test_scheduled_apps_script(self):
+        harness = Path(__file__).with_name("schedule_harness.js").read_text("utf-8")
+        result = subprocess.run(["node", "-"], input=SCRIPT_PATH.read_text("utf-8") + harness,
+                                capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "Cần Node để chạy mã Apps Script giả lập")
     def test_apps_script_wire_format(self):
@@ -155,30 +313,45 @@ const Sheets = {Spreadsheets:{get:()=>({sheets:[{data:[{rowData:[{values:[{chipR
   {chip:{richLinkProperties:{uri:'https://drive.google.com/drive/folders/example'}}}
 ]}]}]}]}]})}};
 let checked = true, note = '', status = '', wire;
-const data = Array(24).fill('');
-[ [2,'Bạch Vân'], [3,'VK4-83'], [10,120.5], [13,9350590123] ].forEach(([i,v])=>data[i-1]=v);
+const data = Array(27).fill('');
+[ [2,'Bạch Vân'], [3,'VK4-83'], [10,120.5], [12,'CK 5%'], [13,9350590123] ].forEach(([i,v])=>data[i-1]=v);
+const headers = Array.from({length:10},()=>Array(29).fill(''));
+headers[3][1]='Phân khu';headers[3][2]='Mã căn';
+headers[3].splice(8,5,'Loại căn','DT đất ','DT XD','Chương\ntrình ưu đãi','Giá bán chưa VAT. KPBT');
+headers[3].splice(22,2,'HÌNH CĂN PTG','GIỎ');
 const cell = {getColumn:()=>28, getRow:()=>5, getNumRows:()=>1, getNumColumns:()=>1,
- getValues:()=>[data], getDisplayValues:()=>[TITLE], getDisplayValue:()=>data[2],
+ getValues:()=>[data], getDisplayValues:()=>[data.map(String)], getDisplayValue:()=>data[2],
+ getA1Notation:()=>'W5',
  getRichTextValue:()=>null, getBackgrounds:()=>[Array(24).fill('#ffffff')],
  createTextFinder:()=>({matchEntireCell:()=>({findAll:()=>[1]})}),
  isChecked:()=>checked, uncheck:()=>{checked=false}, getSheet:()=>sheet,
  setValue(v){status=v;return this}, getNote:()=>note, setNote(v){note=v;return this}, clearNote(){note=''}};
-const sheet = {getSheetId:()=>123, getRange:()=>cell, getName:()=>'Độc quyền GH HVB'};
+const sheet = {getSheetId:()=>456, getParent:()=>({getId:()=>'other'}), getName:()=>'GHC',
+ getRange:(r,c)=>r==='A1:AC10'?{getDisplayValues:()=>headers}:r===4&&c===28?{getDisplayValues:()=>[[...TITLE,WHEN_TITLE]]}
+ :c===WHEN?{isBlank:()=>true}:cell};
 const UrlFetchApp = {fetch:(url,p)=>{
  if(!wire)wire=p;
  return {getResponseCode:()=>200, getContentText:()=>JSON.stringify(
  JSON.parse(p.payload).action==='STATUS'?{state:'TESTED',detail:'Test OK'}:{state:'QUEUED'})}}};
 postOnEdit({source:{getId:()=>FILE_ID}, range:cell, value:'TRUE'});
+if(wire || !checked)throw Error('wrong file accepted');
+postOnEdit({source:{getId:()=>'other'}, range:cell, value:'TRUE'});
 if(checked || note || !status.startsWith('Test OK'))throw Error('checkbox or status');
 console.log(JSON.stringify(wire));
 """
         script = SCRIPT_PATH.read_text("utf-8")
         script = script.replace("YOUR_SPREADSHEET_ID", "example").replace("YOUR_GID", "123")
+        script = script.replace("const OTHER_TABS = [];", 'const OTHER_TABS = [["other", "456"]];')
         result = subprocess.run(["node", "-"], input=script + harness, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
         wire = json.loads(result.stdout)
         self.hook.key = b"a" * 64
+        self.hook.sources += (("other", "456"),)
+        self.assertEqual(json.loads(wire["payload"])["spreadsheetId"], "other")
+        self.assertEqual(json.loads(wire["payload"])["gid"], "456")
         self.job = json.loads(wire["payload"])["requestId"]
         self.assertEqual(self.send(wire["payload"].encode(), wire["headers"]["X-Bot-Signature"])[0], 202)
-        self.wait_for("TESTED")
+        self.executor.submit(lambda: None).result(timeout=5)
+        self.assertEqual(self.request("STATUS", spreadsheetId="other", gid="456")[1]["state"], "TESTED")
+        self.assertIn("🎁 Chương trình ưu đãi: CK 5%", self.logs[0])
         self.sender.assert_not_called()

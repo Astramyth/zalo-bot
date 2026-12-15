@@ -9,9 +9,9 @@ from urllib.error import URLError
 
 from bs4 import BeautifulSoup
 
-from data_sources import FIELDS, READ_FIELDS, NoticeUnit, clean_text, inventory_rows, read_inventory, scan_source
-from project_photos import DriveItem, drive_item, fetch_project_photos
-from zalo_web import run_zalo
+from zalo_bot.integrations.data_sources import FIELDS, READ_FIELDS, NoticeUnit, clean_text, inventory_rows, read_inventory, scan_source
+from zalo_bot.integrations.project_photos import DriveItem, drive_item, fetch_project_photos
+from zalo_bot.integrations.zalo_web import run_zalo
 
 
 SHOP_SHEET = (

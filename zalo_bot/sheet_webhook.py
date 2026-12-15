@@ -18,10 +18,11 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from daily_notice import ShopNotice, format_notice
-from data_sources import clean_text, spreadsheet_link
-from project_photos import drive_item, fetch_project_photos
-from zalo_web import run_zalo
+from zalo_bot.daily_notice import ShopNotice, format_notice
+from zalo_bot.integrations.data_sources import clean_text, spreadsheet_link
+from zalo_bot.integrations.project_photos import drive_item, fetch_project_photos
+from zalo_bot.integrations.zalo_web import run_zalo
+from zalo_bot.paths import SCRIPT_PATH, STYLE_PATH
 
 PORT = 8765
 PATH = "/webhook/post"
@@ -30,9 +31,10 @@ PATH = "/webhook/post"
 def check_local_webhook():
     """Smoke test the packaged app without opening Chrome or a public tunnel."""
     from concurrent.futures import ThreadPoolExecutor
-    import webhook_dialog  # Ensure the GUI dependencies are packaged too.
+    from zalo_bot.ui import webhook_dialog  # Check that the dialog is bundled.
 
-    Path(webhook_dialog.__file__).with_name("Code.gs").read_text("utf-8")
+    SCRIPT_PATH.read_text("utf-8")
+    STYLE_PATH.read_text("utf-8")
     with TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=1) as executor:
         hook = Webhook(Path(directory), "https://docs.google.com/spreadsheets/d/check/edit?gid=0",
                        "", False, executor, lambda _: None)

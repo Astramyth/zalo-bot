@@ -1,7 +1,5 @@
 import re
 import shutil
-import sys
-from pathlib import Path
 
 from PySide6.QtCore import QProcess, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
@@ -9,8 +7,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QVBoxLayout,
 )
 
-from sheet_webhook import PATH, PORT, Webhook, secret_key, source_ids
-from zalo_web import DATA_DIR
+from zalo_bot.sheet_webhook import PATH, PORT, Webhook, secret_key, source_ids
+from zalo_bot.paths import APP_DIR, DATA_DIR, SCRIPT_PATH
 
 
 class WebhookDialog(QDialog):
@@ -23,7 +21,7 @@ class WebhookDialog(QDialog):
         self.setMinimumWidth(625)
         self.bot = None
         self.process = None
-        self.app_dir = Path(sys.executable if getattr(sys, "frozen", False) else __file__).parent
+        self.app_dir = APP_DIR
         self.source_path = DATA_DIR / "webhook-source.txt"
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
@@ -89,7 +87,7 @@ class WebhookDialog(QDialog):
     def copy_script(self):
         try:
             sheet, gid = source_ids(self.url.text())
-            script = Path(__file__).with_name("Code.gs").read_text(encoding="utf-8")
+            script = SCRIPT_PATH.read_text(encoding="utf-8")
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "Apps Script", str(error))
             return

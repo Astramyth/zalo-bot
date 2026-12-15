@@ -1,27 +1,26 @@
 import sqlite3
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from html import escape
-from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QPointF, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
+    QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
     QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QSizePolicy, QStyle, QStyleOptionComboBox, QTableWidget, QTableWidgetItem, QTabWidget,
     QTextBrowser, QVBoxLayout, QWidget,
 )
 
-from daily_notice import (
+from zalo_bot.daily_notice import (
     SHOP_SHEET, TEST_GROUP, TEST_UNIT, assess_notice_units, fetch_source_notice, format_notice,
 )
-from data_sources import scan_source
-from project_photos import fetch_project_photos, validate_photo
-from zalo_web import DATA_DIR, ZaloLoginRequired, run_zalo
+from zalo_bot.integrations.data_sources import scan_source
+from zalo_bot.integrations.project_photos import fetch_project_photos, validate_photo
+from zalo_bot.integrations.zalo_web import ZaloLoginRequired, run_zalo
+from zalo_bot.paths import DATA_DIR, STYLE_PATH
 
 
 FIELDS = ("Mã căn", "Phân khu", "Diện tích", "Loại hình", "Giá trước VAT", "Kiểm tra giỏ", "View")
@@ -81,7 +80,7 @@ class NoticeWindow(QWidget):
         self.setMinimumSize(890, 655)
         self.resize(1200, 790)
         self.setFont(QFont("Segoe UI", 10))
-        self.setStyleSheet(Path(__file__).with_suffix(".qss").read_text(encoding="utf-8"))
+        self.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
 
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.future = None
@@ -149,7 +148,7 @@ class NoticeWindow(QWidget):
 
     def open_webhook(self):
         if self.webhook is None:
-            from webhook_dialog import WebhookDialog
+            from zalo_bot.ui.webhook_dialog import WebhookDialog
             self.webhook = WebhookDialog(self)
         self.webhook.show()
         self.webhook.raise_()
@@ -775,17 +774,3 @@ class NoticeWindow(QWidget):
         except OSError as error:
             self.log(f"Không dọn được ảnh tạm · {error}")
         event.accept()
-
-
-
-if __name__ == "__main__":
-    if sys.argv[1:] == ["--check-webhook"]:
-        from sheet_webhook import check_local_webhook
-        check_local_webhook()
-        sys.exit(0)
-    app = QApplication(sys.argv)
-    app.setStyle("Fusion")
-    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
-    window = NoticeWindow()
-    window.show()
-    sys.exit(app.exec())

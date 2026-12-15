@@ -12,7 +12,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, ProxyHandler, build_opener
 from uuid import uuid4
 
-from sheet_webhook import PATH, Webhook, report_from_row, secret_key
+from zalo_bot.paths import SCRIPT_PATH
+from zalo_bot.sheet_webhook import PATH, Webhook, report_from_row, secret_key
 
 
 ROW = dict(unit="VK4-83", project="Bạch Vân", kind="BTSL", area="120.5", building="215",
@@ -28,8 +29,8 @@ class WebhookTests(unittest.TestCase):
         self.root = Path(self.directory.name)
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.addCleanup(self.executor.shutdown)
-        self.sender = self.enter_patch("sheet_webhook.run_zalo")
-        self.photos = self.enter_patch("sheet_webhook.fetch_project_photos")
+        self.sender = self.enter_patch("zalo_bot.sheet_webhook.run_zalo")
+        self.photos = self.enter_patch("zalo_bot.sheet_webhook.fetch_project_photos")
         self.photos.return_value = ("sample.jpg",)
         self.logs = []
         self.hook = Webhook(self.root, URL, "Test only", False, self.executor, self.logs.append)
@@ -118,11 +119,12 @@ class WebhookTests(unittest.TestCase):
         self.sender.assert_called_once()
 
     def test_dialog_scopes_copied_script_and_leaves_live_off(self):
-        from daily_notice_gui import QApplication, NoticeWindow
-        from webhook_dialog import WebhookDialog
+        from PySide6.QtWidgets import QApplication
+        from zalo_bot.ui.main_window import NoticeWindow
+        from zalo_bot.ui.webhook_dialog import WebhookDialog
         app = QApplication.instance() or QApplication([])
         with (patch.object(NoticeWindow, "refresh_account"), patch.object(NoticeWindow, "refresh_source_history"),
-              patch("webhook_dialog.DATA_DIR", self.root), patch.object(QApplication, "clipboard") as clipboard):
+              patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root), patch.object(QApplication, "clipboard") as clipboard):
             window = NoticeWindow()
             try:
                 dialog = WebhookDialog(window)
@@ -170,7 +172,7 @@ postOnEdit({source:{getId:()=>FILE_ID}, range:cell, value:'TRUE'});
 if(checked || note || !status.startsWith('Test OK'))throw Error('checkbox or status');
 console.log(JSON.stringify(wire));
 """
-        script = Path(__file__).with_name("Code.gs").read_text("utf-8")
+        script = SCRIPT_PATH.read_text("utf-8")
         script = script.replace("YOUR_SPREADSHEET_ID", "example").replace("YOUR_GID", "123")
         result = subprocess.run(["node", "-"], input=script + harness, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)

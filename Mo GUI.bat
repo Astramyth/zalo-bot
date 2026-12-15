@@ -1,8 +1,10 @@
 @echo off
 cd /d "%~dp0"
 if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" daily_notice_gui.py
+    ".venv\Scripts\python.exe" -m zalo_bot %*
 ) else (
-    python daily_notice_gui.py
+    python -m zalo_bot %*
 )
-if errorlevel 1 pause
+set "result=%errorlevel%"
+if not "%result%"=="0" if "%~1"=="" pause
+exit /b %result%

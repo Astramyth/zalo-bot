@@ -10,7 +10,7 @@ from urllib.request import HTTPRedirectHandler, build_opener
 
 from bs4 import BeautifulSoup
 
-from project_photos import drive_item, folder_entries
+from zalo_bot.integrations.project_photos import drive_item, folder_entries
 
 
 FIELDS = {

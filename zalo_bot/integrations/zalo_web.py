@@ -1,17 +1,11 @@
-import os
 import re
-import sys
 from pathlib import Path
 from shutil import rmtree
 from uuid import uuid4
 
-from project_photos import validate_photo
+from zalo_bot.integrations.project_photos import validate_photo
+from zalo_bot.paths import DATA_DIR
 
-
-if getattr(sys, "frozen", False):
-    DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "ZaloBot"
-else:
-    DATA_DIR = Path(__file__).resolve().parent / ".zalo-bot"
 ZALO_HOME = "https://chat.zalo.me/"
 
 

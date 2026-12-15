@@ -5,10 +5,11 @@ from runpy import run_path
 from unittest.mock import MagicMock, call, patch
 from uuid import uuid4
 
-from daily_notice import build_notice, format_notice, parse_shop
-from data_sources import SourceScan, public_url, scan_source
-from project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
-from zalo_web import run_zalo, select_group, send_notice, validate_photo
+from zalo_bot import paths
+from zalo_bot.daily_notice import build_notice, format_notice, parse_shop
+from zalo_bot.integrations.data_sources import SourceScan, public_url, scan_source
+from zalo_bot.integrations.project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
+from zalo_bot.integrations.zalo_web import run_zalo, select_group, send_notice, validate_photo
 
 
 def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
@@ -38,11 +39,21 @@ def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
 
 
 class DailyNoticeTest(unittest.TestCase):
+    def test_source_layout_keeps_data_next_to_launcher(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(paths.APP_DIR, root)
+        self.assertEqual(paths.DATA_DIR, root / ".zalo-bot")
+        self.assertTrue(paths.STYLE_PATH.is_file())
+        self.assertTrue(paths.SCRIPT_PATH.is_file())
+
     def test_frozen_app_stores_data_in_local_appdata(self):
-        module = Path(__file__).with_name("zalo_web.py")
+        module = Path(paths.__file__)
         local_data = Path(__file__).parent / "example-local-appdata"
         with patch.dict("os.environ", {"LOCALAPPDATA": str(local_data)}), patch("sys.frozen", True, create=True):
-            self.assertEqual(run_path(str(module))["DATA_DIR"], local_data / "ZaloBot")
+            with patch("sys.executable", str(local_data / "dist" / "bot.exe")):
+                frozen = run_path(str(module))
+            self.assertEqual(frozen["DATA_DIR"], local_data / "ZaloBot")
+            self.assertEqual(frozen["APP_DIR"], local_data / "dist")
 
     def test_qr_login_switches_profiles_only_after_sign_in(self):
         from playwright.sync_api import TimeoutError
@@ -56,7 +67,7 @@ class DailyNoticeTest(unittest.TestCase):
         page = browser.pages[0]
         page.locator.return_value.get_attribute.return_value = "Tài khoản mới"
 
-        with patch("zalo_web.DATA_DIR", data_dir), patch("playwright.sync_api.sync_playwright") as playwright:
+        with patch("zalo_bot.integrations.zalo_web.DATA_DIR", data_dir), patch("playwright.sync_api.sync_playwright") as playwright:
             launch = playwright.return_value.__enter__.return_value.chromium.launch_persistent_context
 
             def open_browser(profile, *, headless, **kwargs):
@@ -89,7 +100,7 @@ class DailyNoticeTest(unittest.TestCase):
             self.assertTrue(launch.call_args.kwargs["headless"])
 
     def test_scan_distinguishes_readable_rows_from_invalid_rows(self):
-        from daily_notice import assess_notice_units
+        from zalo_bot.daily_notice import assess_notice_units
 
         html = shop_sheet()
         row = html[html.rfind("<tr>"):html.index("</table>")]
@@ -103,7 +114,7 @@ class DailyNoticeTest(unittest.TestCase):
         index = 'items.push({name: "Mặc định", gid: "42"}); items.push({name: "Khác", gid: "43"});'
         url = "https://docs.google.com/spreadsheets/d/example/edit#gid=42"
 
-        with patch("data_sources.read_html", side_effect=[index, sheet, index, shop_sheet("sold")]) as read:
+        with patch("zalo_bot.integrations.data_sources.read_html", side_effect=[index, sheet, index, shop_sheet("sold")]) as read:
             default = scan_source(url, notice_units=assess_notice_units)
             other_tab = scan_source(url, "43", notice_units=assess_notice_units)
 
@@ -122,10 +133,10 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertEqual(read.call_count, 4)
 
     def test_scan_lists_blocked_units_even_when_no_row_can_be_read(self):
-        from daily_notice import assess_notice_units
+        from zalo_bot.daily_notice import assess_notice_units
 
         html = shop_sheet().replace("Giá bán chưa VAT. KPBT", "Giá bán")
-        with patch("data_sources.read_html", return_value=html):
+        with patch("zalo_bot.integrations.data_sources.read_html", return_value=html):
             result = scan_source("https://example.com/inventory", notice_units=assess_notice_units)
 
         self.assertFalse(result.ready)
@@ -134,8 +145,8 @@ class DailyNoticeTest(unittest.TestCase):
 
     def test_gui_reuses_recent_successful_sources_after_reopening(self):
         from PySide6.QtWidgets import QApplication
-        from daily_notice_gui import NoticeWindow
-        from data_sources import NoticeUnit
+        from zalo_bot.ui.main_window import NoticeWindow
+        from zalo_bot.integrations.data_sources import NoticeUnit
 
         app = QApplication.instance() or QApplication([])
         shop = "https://example.com/inventory"
@@ -158,10 +169,10 @@ class DailyNoticeTest(unittest.TestCase):
                 finished(result)
 
         with (
-            patch("daily_notice_gui.SOURCE_HISTORY", history_path),
-            patch("daily_notice_gui.TemporaryDirectory"),
+            patch("zalo_bot.ui.main_window.SOURCE_HISTORY", history_path),
+            patch("zalo_bot.ui.main_window.TemporaryDirectory"),
             patch.object(NoticeWindow, "refresh_account"),
-            patch("daily_notice_gui.scan_source", side_effect=[readable, readable, ValueError("Denied"), readable]),
+            patch("zalo_bot.ui.main_window.scan_source", side_effect=[readable, readable, ValueError("Denied"), readable]),
         ):
             window = NoticeWindow()
             try:
@@ -239,19 +250,19 @@ class DailyNoticeTest(unittest.TestCase):
 
     def test_gui_sends_readable_notice_with_photo_without_stock_column(self):
         from PySide6.QtWidgets import QApplication
-        from daily_notice_gui import NoticeWindow
+        from zalo_bot.ui.main_window import NoticeWindow
 
         app = QApplication.instance() or QApplication([])
         html = shop_sheet().replace("GIỎ", "Ghi chú").replace("<td>Shop</td>", "<td></td>")
         report = parse_shop(html, "BE601.S03", "đã chọn")
         photos = (Path("photo.jpg"),)
         with (
-            patch("daily_notice_gui.TemporaryDirectory"),
+            patch("zalo_bot.ui.main_window.TemporaryDirectory"),
             patch.object(NoticeWindow, "refresh_source_history"),
             patch.object(NoticeWindow, "refresh_account"),
-            patch("daily_notice_gui.QMessageBox") as dialog,
-            patch("daily_notice_gui.fetch_source_notice", return_value=report),
-            patch("daily_notice_gui.run_zalo") as send,
+            patch("zalo_bot.ui.main_window.QMessageBox") as dialog,
+            patch("zalo_bot.ui.main_window.fetch_source_notice", return_value=report),
+            patch("zalo_bot.ui.main_window.run_zalo") as send,
         ):
             window = NoticeWindow()
             try:
@@ -288,7 +299,7 @@ class DailyNoticeTest(unittest.TestCase):
         texts.count.side_effect = [1, 2]
         photos.evaluate_all.side_effect = [["old"], ["first"]]
         chooser = page.expect_file_chooser.return_value.__enter__.return_value
-        with patch("zalo_web.compose_notice") as compose:
+        with patch("zalo_bot.integrations.zalo_web.compose_notice") as compose:
             for _ in range(2):
                 status = send_notice(page, "TEST BOT", report.unit, template, ("photo.jpg",), expect)
                 self.assertIn("Đã gửi tin chữ và 1 ảnh", status)
@@ -338,7 +349,7 @@ class DailyNoticeTest(unittest.TestCase):
                 chooser = page.expect_file_chooser.return_value.__enter__.return_value
                 if fail:
                     page.wait_for_function.side_effect = [None, TimeoutError()]
-                with patch("zalo_web.compose_notice") as compose:
+                with patch("zalo_bot.integrations.zalo_web.compose_notice") as compose:
                     if fail:
                         with self.assertRaisesRegex(RuntimeError, "1/3 ảnh.*xác nhận ảnh.*payment-a.jpg"):
                             send_notice(page, "TEST BOT", "BE601.S03", template, files, expect)
@@ -382,7 +393,7 @@ class DailyNoticeTest(unittest.TestCase):
         base = "https://docs.google.com/spreadsheets/d/test-sheet"
         index = ('<script>items.push({name: "Cao tầng", url: "link", gid: "12"});'
                  'items.push({name: "Shop Beverly", url: "link", gid: "34"});</script>')
-        with patch("data_sources.read_html", side_effect=[index, shop_sheet()] * 3) as read:
+        with patch("zalo_bot.integrations.data_sources.read_html", side_effect=[index, shop_sheet()] * 3) as read:
             default = scan_source(base + "/edit?usp=sharing")
             selected = scan_source(base + "/edit#gid=34")
             changed = scan_source(base + "/edit#gid=34", "12")
@@ -396,7 +407,7 @@ class DailyNoticeTest(unittest.TestCase):
         url = "https://example.com/inventory"
         missing = shop_sheet().replace("Giá bán chưa VAT. KPBT", "Giá ưu đãi")
         blank = shop_sheet(price="")
-        with patch("data_sources.read_html", side_effect=[missing, blank]):
+        with patch("zalo_bot.integrations.data_sources.read_html", side_effect=[missing, blank]):
             no_column = scan_source(url)
             empty = scan_source(url)
         self.assertFalse(no_column.ready)
@@ -416,7 +427,7 @@ class DailyNoticeTest(unittest.TestCase):
                   <td><a href="https://www.google.com/url?q=https%3A%2F%2Fdrive.google.com%2Fdrive%2Fu%2F0%2Ffolders%2Fv3-143">V3-143</a></td></tr>
             </table>
         """
-        with patch("data_sources.read_html", return_value=html):
+        with patch("zalo_bot.integrations.data_sources.read_html", return_value=html):
             scan = scan_source("https://example.com/thap-tang")
         self.assertTrue(scan.ready)
         self.assertIn("1/1 dòng đủ trường cơ bản", scan.summary)
@@ -431,12 +442,12 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertEqual(report.stock_status, "Chưa có trạng thái giỏ hàng")
 
         abbreviated = html.replace("Diện tích đất (m2)", "DT đất").replace("Diện tích Xây dựng (m2)", "DT XD")
-        with patch("data_sources.read_html", return_value=abbreviated):
+        with patch("zalo_bot.integrations.data_sources.read_html", return_value=abbreviated):
             self.assertTrue(scan_source("https://example.com/thap-tang").ready)
         self.assertEqual(parse_shop(abbreviated, "v3-143", "Thấp tầng"), report)
 
     def test_source_scan_rejects_private_addresses_and_plain_http(self):
-        with patch("data_sources.socket.getaddrinfo", return_value=[(None, None, None, None, ("192.168.1.1", 443))]):
+        with patch("zalo_bot.integrations.data_sources.socket.getaddrinfo", return_value=[(None, None, None, None, ("192.168.1.1", 443))]):
             with self.assertRaisesRegex(ValueError, "công khai"):
                 public_url("https://private.example")
         with self.assertRaisesRegex(ValueError, "HTTPS"):
@@ -466,7 +477,7 @@ class DailyNoticeTest(unittest.TestCase):
         picture = b"\xff\xd8\xff\x00test-image"
         photo = base / "can-BE601.S03.jpg"
         try:
-            with patch("project_photos.read_drive", side_effect=[b"<html></html>", directory_listing, unit_listing, picture]) as request:
+            with patch("zalo_bot.integrations.project_photos.read_drive", side_effect=[b"<html></html>", directory_listing, unit_listing, picture]) as request:
                 self.assertEqual(fetch_project_photo(report, base), photo)
                 self.assertEqual(photo.read_bytes(), picture)
                 self.assertIn("id=correct", request.call_args_list[2].args[0])
@@ -489,14 +500,14 @@ class DailyNoticeTest(unittest.TestCase):
         ).encode()
         png, jpg, webp = b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"RIFF\x00\x00\x00\x00WEBP"
         try:
-            with patch("project_photos.read_drive", side_effect=[listing, png, jpg, webp]) as request:
+            with patch("zalo_bot.integrations.project_photos.read_drive", side_effect=[listing, png, jpg, webp]) as request:
                 photos = fetch_project_photos(report, base, all_photos=True)
             self.assertEqual([photo.name for photo in photos],
                              ["can-BE601.S03-01.png", "can-BE601.S03-02.jpg", "can-BE601.S03-03.webp"])
             self.assertEqual([photo.read_bytes() for photo in photos], [png, jpg, webp])
             self.assertEqual([url_call.args[0].split("id=")[1].split("&")[0] for url_call in request.call_args_list],
                              ["unit", "photo", "payment", "loan"])
-            with patch("project_photos.read_drive", side_effect=[listing, png, b"access denied"]):
+            with patch("zalo_bot.integrations.project_photos.read_drive", side_effect=[listing, png, b"access denied"]):
                 with self.assertRaisesRegex(ValueError, "Chưa tải đủ 3 ảnh"):
                     fetch_project_photos(report, base, all_photos=True)
         finally:

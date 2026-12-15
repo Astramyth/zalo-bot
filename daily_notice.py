@@ -100,7 +100,7 @@ def format_notice(report, description="", view=""):
 
 def stock_status(text, colors, blocked_colors):
     status = text.casefold()
-    named_blocks = {"đã bán": "Đã bán", "đang lock": "Đang lock", "check admin": "Check Admin"}
+    named_blocks = {"đã bán": "Đã bán", "đang lock": "Đang lock", "đang book": "Đang book", "check admin": "Check Admin"}
     if status in named_blocks:
         return named_blocks[status]
     explicit_available = status in {"còn hàng", "đang bán", "còn trống"}
@@ -143,10 +143,10 @@ def shop_stock_colors(sheet):
     def background(cell):
         return next((colors[name].lower() for name in cell.get("class", []) if name in colors), "")
 
-    blocked_colors = {"#ff0000": "Đã bán", "#ffff00": "Đang lock", "#ffffff": "Check Admin"}
+    blocked_colors = {"#ff0000": "Đã bán", "#ffff00": "Đang lock", "#feff66": "Đang book", "#ffffff": "Check Admin"}
     for cell in sheet.find_all("td"):
         text = cell_text(cell)
-        if text.casefold() in {"đã bán", "đang lock", "check admin"} and background(cell):
+        if text.casefold() in {"đã bán", "đang lock", "đang book", "check admin"} and background(cell):
             blocked_colors[background(cell)] = text
     return background, blocked_colors
 

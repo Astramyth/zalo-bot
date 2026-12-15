@@ -2,6 +2,8 @@
 
 Bot quét nguồn dữ liệu bạn nhập, đọc thông tin căn từ Google Sheets hoặc bảng HTML phù hợp và gửi thông báo kèm ảnh vào nhóm Zalo.
 
+Để thử đăng bằng checkbox trong Google Sheets, xem [Cài webhook và Cloudflare Tunnel](WEBHOOK.md). Mặc định chỉ chạy thử.
+
 ## Cài đặt và chạy từ mã nguồn
 
 Cần Windows, Python 3.10 trở lên và Google Chrome. Mở PowerShell trong thư mục dự án:
@@ -29,7 +31,8 @@ Sau khi cài các thư viện ở trên, chạy từ thư mục dự án:
 $styleFile = (Resolve-Path -LiteralPath 'daily_notice_gui.qss').ProviderPath
 $playwrightHooks = .\.venv\Scripts\python.exe -c "from pathlib import Path; import playwright; print(Path(playwright.__file__).parent / '_impl' / '__pyinstaller')"
 .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --onefile --windowed --noupx `
-    --name ThongBaoZalo --add-data ($styleFile + ':.') `
+    --name ThongBaoZalo --add-data ($styleFile + ':.') --add-data "$PWD\Code.gs:." `
+    --hidden-import uvicorn.loops.asyncio --hidden-import uvicorn.protocols.http.h11_impl --hidden-import uvicorn.lifespan.off `
     --additional-hooks-dir $playwrightHooks `
     --specpath build --workpath build/pyinstaller --distpath dist daily_notice_gui.py
 ```

@@ -89,7 +89,7 @@ class WebhookTests(unittest.TestCase):
         self.wait_for("TESTED")
         self.assertEqual(self.request()[1]["state"], "TESTED")
         self.assertEqual(self.request(row=dict(ROW, unit="VK4-88"))[0], 409)
-        self.assertIn("9.350.590.123", self.logs[0])
+        self.assertIn("9,351 tỷ", self.logs[0])
         self.photos.assert_not_called()
         self.sender.assert_not_called()
 
@@ -132,7 +132,7 @@ class WebhookTests(unittest.TestCase):
             self.assertEqual(self.request(row=updated, planDue=due)[0], 202)
             self.wait_for("TESTED")
             self.assertIn("Ưu đãi mới", self.logs[0])
-            self.assertIn("1.000.000", self.logs[0])
+            self.assertIn("0,001 tỷ", self.logs[0])
             self.assertEqual(self.request("POLL", requestId=str(uuid4()))[1]["active"], 0)
             self.assertEqual(self.request(row=updated, planDue=due)[1]["state"], "TESTED")
         self.sender.assert_not_called()
@@ -182,7 +182,8 @@ class WebhookTests(unittest.TestCase):
 
     def test_data_guards(self):
         for change in ({"blocked": "yes"}, {"stock": "Đang book"}, {"stock": "ĐÃ BÁN"},
-                       {"photo": ""}, {"photo": "https://example.com/x"}, {"price": "0"}, {"area": "N/A"}):
+                       {"photo": ""}, {"photo": "https://example.com/x"}, {"price": "0"}, {"area": "N/A"}, {"kind": ""}, {"building": ""},
+                        {"areaType": "tim", "net": "0"}):
             self.assertEqual(self.request(row=dict(ROW, **change))[1]["state"], "ERROR")
         self.assertEqual(report_from_row(ROW).area, "120,5")
         self.sender.assert_not_called()
@@ -202,11 +203,12 @@ class WebhookTests(unittest.TestCase):
     def test_promotion_optional_and_vhgp_area(self):
         for empty in ("", " - ", "—", "0"):
             self.assertEqual(report_from_row(dict(ROW, promotion=empty)), report_from_row(ROW))
-        report = report_from_row(dict(ROW, areaType="tim", kind="Shop", building="", promotion="  CK  5% "))
-        self.assertIn("🎁 Chương trình ưu đãi: CK 5%", report.message)
+        report = report_from_row(dict(ROW, areaType="tim", kind="Shop", net="99.2", building="", promotion="  CK  5% "))
+        self.assertIn("Ưu đãi: CK 5%", report.message)
         self.assertIn("Diện tích: 120,5 m²", report.message)
         self.assertNotIn("Diện tích đất", report.message)
-        self.assertIn("Shop khối đế", report.message)
+        self.assertIn("Loại căn: Shop", report.message)
+        self.assertIn("99,2 m² thông thủy", report.message)
 
     def test_duplicate_pending_and_changed_snapshot(self):
         self.hook.live = True
@@ -261,23 +263,24 @@ class WebhookTests(unittest.TestCase):
 const assert = require('node:assert/strict');
 for (const [header, stock, photo] of [[8,22,24],[9,21,22],[9,19,20]]) {
   const rows = Array.from({length:10},()=>Array(29).fill(''));
-  const names = rows[header-1], data = Array(27).fill(''), colors = Array(27).fill('#fce5cd');
+  const names = rows[header-1], data = Array(32).fill(''), colors = Array(27).fill('#fce5cd');
   names.splice(1,2,'Phân khu','Mã căn');
   names.splice(6,5,'Loại căn','DT Tim','DT TT','Giá bán chưa VAT. KPBT','Giá bán gồm VAT');
   names[11]='Quà tặng vàng'; names[stock-1]='GIỎ'; names[photo-1]='HÌNH CĂN PTG';
   data[1]='Beverly'; data[2]='BE501.S04'; data[6]='Shop'; data[7]=117.2; data[8]=109.4;
   data[9]=31752133033; data[11]=1000; data[stock-1]=new Date();
-  const sheet = {getRange(r,c){
-    if (r==='A1:AC10') return {getDisplayValues:()=>rows};
+  const sheet = {getMaxColumns:()=>35,getRange(r,c){
+    if (r===header && c===28) return {getDisplayValues:()=>[POST_FIELDS]};
+    if (r==='A1:AA10') return {getDisplayValues:()=>rows};
     if (r==='C'+(header+1)+':C') return {createTextFinder:()=>({matchEntireCell:()=>({findAll:()=>[1]})})};
     assert.equal(r,header+1);
-    if (c===1) return {getValues:()=>[data],getBackgrounds:()=>[colors]};
+    if (c===1) return {getValues:()=>[data],getDisplayValues:()=>[data.map(String)],getBackgrounds:()=>[colors]};
     assert.equal(c,photo);
     return {getRichTextValue:()=>({getLinkUrl:()=>'https://drive.google.com/drive/folders/example'})};
   }};
   const read = ()=>snapshot_(sheet,header+1);
   assert.deepEqual(read(),{unit:'BE501.S04',project:'Beverly',areaType:'tim',kind:'Shop',area:'117.2',
-    building:'',price:'31752133033',photo:'https://drive.google.com/drive/folders/example',
+    building:'',net:'109.4',title:'',policy:'',description:'',contact:'',price:'31752133033',photo:'https://drive.google.com/drive/folders/example',
     stock:'',blocked:'no',promotion:''});
   colors[2]='#ffffff';
   assert.equal(read().stock,'Check Admin');
@@ -313,21 +316,21 @@ const Sheets = {Spreadsheets:{get:()=>({sheets:[{data:[{rowData:[{values:[{chipR
   {chip:{richLinkProperties:{uri:'https://drive.google.com/drive/folders/example'}}}
 ]}]}]}]}]})}};
 let checked = true, note = '', status = '', wire;
-const data = Array(27).fill('');
-[ [2,'Bạch Vân'], [3,'VK4-83'], [10,120.5], [12,'CK 5%'], [13,9350590123] ].forEach(([i,v])=>data[i-1]=v);
+const data = Array(32).fill('');
+[ [2,'Bạch Vân'], [3,'VK4-83'], [9,'Liền kề'], [10,120.5], [11,215], [12,'Bỏ qua'], [28,'Tin mới'], [29,'CS 1'], [30,'CK 5%'], [31,'Gần biển'], [32,'01234'], [13,9350590123] ].forEach(([i,v])=>data[i-1]=v);
 const headers = Array.from({length:10},()=>Array(29).fill(''));
 headers[3][1]='Phân khu';headers[3][2]='Mã căn';
 headers[3].splice(8,5,'Loại căn','DT đất ','DT XD','Chương\ntrình ưu đãi','Giá bán chưa VAT. KPBT');
 headers[3].splice(22,2,'HÌNH CĂN PTG','GIỎ');
-const cell = {getColumn:()=>28, getRow:()=>5, getNumRows:()=>1, getNumColumns:()=>1,
+const cell = {getColumn:()=>33, getRow:()=>5, getNumRows:()=>1, getNumColumns:()=>1,
  getValues:()=>[data], getDisplayValues:()=>[data.map(String)], getDisplayValue:()=>data[2],
  getA1Notation:()=>'W5',
  getRichTextValue:()=>null, getBackgrounds:()=>[Array(24).fill('#ffffff')],
  createTextFinder:()=>({matchEntireCell:()=>({findAll:()=>[1]})}),
  isChecked:()=>checked, uncheck:()=>{checked=false}, getSheet:()=>sheet,
  setValue(v){status=v;return this}, getNote:()=>note, setNote(v){note=v;return this}, clearNote(){note=''}};
-const sheet = {getSheetId:()=>456, getParent:()=>({getId:()=>'other'}), getName:()=>'GHC',
- getRange:(r,c)=>r==='A1:AC10'?{getDisplayValues:()=>headers}:r===4&&c===28?{getDisplayValues:()=>[[...TITLE,WHEN_TITLE]]}
+const sheet = {getMaxColumns:()=>35, getSheetId:()=>456, getParent:()=>({getId:()=>'other'}), getName:()=>'GHC',
+ getRange:(r,c)=>r==='A1:AA10'?{getDisplayValues:()=>headers}:r===4&&c===28?{getDisplayValues:()=>[POST_FIELDS]}:r===4&&c===33?{getDisplayValues:()=>[[...TITLE,WHEN_TITLE]]}
  :c===WHEN?{isBlank:()=>true}:cell};
 const UrlFetchApp = {fetch:(url,p)=>{
  if(!wire)wire=p;
@@ -353,5 +356,8 @@ console.log(JSON.stringify(wire));
         self.assertEqual(self.send(wire["payload"].encode(), wire["headers"]["X-Bot-Signature"])[0], 202)
         self.executor.submit(lambda: None).result(timeout=5)
         self.assertEqual(self.request("STATUS", spreadsheetId="other", gid="456")[1]["state"], "TESTED")
-        self.assertIn("🎁 Chương trình ưu đãi: CK 5%", self.logs[0])
+        self.assertIn("Tin mới\n\n🏢 Mã căn: VK4-83", self.logs[0])
+        self.assertIn("120,5 m² đất - 215 m² xây dựng", self.logs[0])
+        self.assertIn("📋 CSBH: CS 1\n🎁 Ưu đãi: CK 5%\n📝 Mô tả: Gần biển\n\n📞 Liên hệ: 01234", self.logs[0])
+        self.assertNotIn("Bỏ qua", self.logs[0])
         self.sender.assert_not_called()

@@ -21,11 +21,17 @@ FIELDS = {
     "price": ("Giá trước VAT", "Giá chưa VAT", "Giá bán chưa VAT", "Tổng giá (Chưa VAT", "Tổng giá nhà (chưa VAT"),
     "stock": ("Trạng thái giỏ hàng", "Giỏ", "Giỏ hàng", "Trạng thái", "Tình trạng"),
     "building_area": ("Diện tích xây dựng", "DT xây dựng", "DT XD"),
+    "net_area": ("Diện tích thông thủy", "DT TT", "DT thông thủy", "DT thông thuỷ"),
+    "title": ("Tiêu đề",),
+    "policy": ("CSBH", "Chính sách bán hàng"),
+    "offer": ("Ưu đãi",),
+    "description": ("Mô tả",),
+    "contact": ("Liên hệ",),
     "promotion": ("Chương trình ưu đãi",),
     "photo": ("Ảnh căn", "Hình căn", "Ảnh", "Link ảnh", "PTG"),
     "view": ("View", "Tầm nhìn", "Hướng view"),
 }
-READ_FIELDS = ("unit", "project", "area", "price")
+READ_FIELDS = ("unit", "project", "kind", "area", "price")
 
 
 @dataclass(frozen=True)
@@ -127,7 +133,7 @@ def sheet_page(base, gid):
         return html
     doc = BeautifulSoup(html, "html.parser")
     _, columns, rows = inventory_rows(doc)
-    if not rows or "promotion" in columns or "building_area" not in columns:
+    if not rows or "offer" in columns or "promotion" in columns or "building_area" not in columns:
         return html
     extra = read_html(f"{base}/gviz/tq?tqx=out:html&headers=1&range=C4:L&gid={gid}&tq=select%20C%2CL")
     _, fields, offers = inventory_rows(BeautifulSoup(extra, "html.parser"))

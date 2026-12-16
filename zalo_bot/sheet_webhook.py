@@ -98,20 +98,23 @@ def report_from_row(row):
         raise ValueError("Trạng thái giỏ không cho phép đăng.")
     if not field("project") or not re.fullmatch(r"[1-9]\d{0,15}", field("price")):
         raise ValueError("Kiểm tra phân khu và giá bán chưa VAT.")
-    for area in (field("area"), field("building") or "1"):
+    tim = field("areaType") == "tim"
+    for area in (field("area"), field("net" if tim else "building")):
         if not re.fullmatch(r"\d{1,8}(?:\.\d{1,10})?", area) or float(area) <= 0:
             raise ValueError("Kiểm tra diện tích căn.")
     photo = drive_item(field("photo"))
     if not photo:
         raise ValueError("Thiếu link ảnh Drive hợp lệ ở cột Hình căn.")
     kind = field("kind")
-    if kind.casefold() in {"shop", "shop khối đế"}:
-        kind = "Shop khối đế"
-    area_label = "Diện tích tim tường" if field("areaType") == "tim" else "Diện tích đất"
+    if not promotion_text(kind):
+        raise ValueError("Thiếu loại căn.")
+    area_label = "Diện tích tim tường" if tim else "Diện tích đất"
     return ShopNotice(unit, field("project"), field("area").replace(".", ","), kind,
                       format(int(field("price")), ",").replace(",", "."), photo, area_label,
                       stock_status=field("stock"), building_area=field("building").replace(".", ","),
-                      promotion=promotion_text(field("promotion")))
+                      net_area=field("net").replace(".", ","), promotion=promotion_text(field("promotion")),
+                      title=field("title"), policy=field("policy"), description=field("description"),
+                      contact=field("contact"))
 
 
 class Webhook:

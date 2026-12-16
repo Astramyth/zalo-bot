@@ -570,7 +570,9 @@ class NoticeWindow(QWidget):
                 ("View", report.view or "Chưa có trong nguồn"),
             ]
             if report.promotion:
-                rows.insert(5, ("Chương trình ưu đãi", report.promotion))
+                rows.insert(5, ("Ưu đãi", report.promotion))
+            if report.net_area:
+                rows.insert(3, ("Diện tích thông thủy", f"{report.net_area} m²"))
             if report.building_area:
                 rows.insert(3, ("Diện tích xây dựng", f"{report.building_area} m²"))
         else:

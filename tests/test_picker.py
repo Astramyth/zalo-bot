@@ -23,7 +23,7 @@ const cell={getDisplayValue:()=>text,canEdit:()=>true,isPartOfMerge:()=>false,ge
   setNumberFormat(v){assert.equal(v,'@');return this},setValue:v=>text=v};
 const sheet={getSheetId:()=>123,isSheetHidden:()=>false,getMaxRows:()=>100,
  getRange:(r,c)=>r===1?{getDisplayValues:()=>[[],[],[],['ĐĂNG BÀI','TRẠNG THÁI ZALO','HẸN GIỜ ĐĂNG']]}:
- ({3:{getDisplayValue:()=>code},28:box,29:{getNote:()=>note},30:cell})[c]};
+ ({3:{getDisplayValue:()=>code},33:box,34:{getNote:()=>note},35:cell})[c]};
 ZALO_PICKER_TABS.push(123);
 const info={gid:123,unit:code,previous:'',row:9}, good='01/01/2031 00:05';
 Date.now=()=>Date.UTC(2030,11,31,16,45);

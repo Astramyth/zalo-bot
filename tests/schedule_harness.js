@@ -19,11 +19,12 @@ const status = {getNote:()=>note, setNote(v){note=v;return this},clearNote(){not
 const box = {isChecked:()=>checked, uncheck:()=>checked=false};
 const sheet = {getSheetId:()=>TAB_ID,getMaxRows:()=>20,getName:()=>'Shop',
   getRange:(i,c)=>i===9?{getDisplayValues:()=>[[...TITLE,WHEN_TITLE]]}:
-    ({3:{getDisplayValue:()=>unit},28:box,29:status,30:when})[c]};
+    ({3:{getDisplayValue:()=>unit},33:box,34:status,35:when})[c]};
 function edit(col, val) {
   postOnEdit({range:{getSheet:()=>sheet,getRow:()=>12,getColumn:()=>col,getNumRows:()=>1,getNumColumns:()=>1},
     source:{getId:()=>FILE_ID},value:val});
 }
+hasPostFields_=()=>true;
 layout_=()=>({header:9});
 target_=()=>({sheet,layout:layout_()});
 settings_=()=>({live:true});

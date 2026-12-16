@@ -121,7 +121,7 @@ class DailyNoticeTest(unittest.TestCase):
         expected = [
             ("Beverly", "BE601.S03", "", True),
             ("Beverly", "BE601.S05", "Giá trước VAT của BE601.S05 không hợp lệ.", False),
-            ("Beverly", "BE601.S06", "", True),
+            ("Beverly", "BE601.S06", "Căn BE601.S06 thiếu loại căn.", False),
             ("Beverly", "BE601.S07", "Mã căn trùng (2 dòng)", False),
             ("beverly", "BE601.S07", "Mã căn trùng (2 dòng)", False),
             ("Glory Heights", "BE601.S04", "", True),
@@ -213,19 +213,45 @@ class DailyNoticeTest(unittest.TestCase):
         report = parse_shop(shop_sheet(), "be601.s03")
         self.assertEqual(
             (report.unit, report.project, report.area, report.kind, report.price),
-            ("BE601.S03", "Beverly", "89,9", "Shop khối đế", "14.554.320.275"),
+            ("BE601.S03", "Beverly", "89,9", "Shop", "14.554.320.275"),
         )
         self.assertEqual(report.message, build_notice(shop_sheet(), "BE601.S03"))
 
     def test_matches_the_shop_notice_and_uses_pre_vat_price(self):
         self.assertEqual(
             build_notice(shop_sheet(), "be601.s03"),
-            "🔥 SIÊU HOT SHOP KHỐI ĐẾ, GIÁ SIÊU HOT CÓ TẠI THE BEVERLY 🔥\n\n"
-            "🏢 Căn BE601.S03\n"
-            "📐 Diện tích: 89,9 m²\n"
-            "🏬 Loại hình: Shop khối đế\n"
-            "💵 Giá trước VAT: 14.554.320.275 VNĐ",
+            "🔥 SIÊU HOT SHOP, GIÁ SIÊU HOT CÓ TẠI THE BEVERLY 🔥\n\n"
+            "🏢 Mã căn: BE601.S03\n"
+            "🏬 Loại căn: Shop\n"
+            "📐 Diện tích: 89,9 m² tim tường - 83,5 m² thông thủy\n"
+            "💵 Giá trước VAT: 14,554 tỷ",
         )
+
+    def test_heading_uses_the_unit_and_project_only_for_blank_titles(self):
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), kind="2PN", title="  \t ")
+        self.assertEqual(report.message.splitlines()[0], "🔥 SIÊU HOT 2PN, GIÁ SIÊU HOT CÓ TẠI THE BEVERLY 🔥")
+        self.assertIn('<span style="color:#15a85f">THE BEVERLY</span>', format_notice(report).html)
+        self.assertIn('<span style="color:#15a85f">2PN</span>', format_notice(report).html)
+        custom = format_notice(replace(report, title="🌅 Căn góc <2PN> & hồ"))
+        self.assertEqual(custom.text.splitlines()[0], "🌅 Căn góc <2PN> & hồ")
+        self.assertNotIn("SIÊU HOT", custom.text)
+        self.assertIn("🌅 Căn góc &lt;2PN&gt; &amp; hồ", custom.html)
+
+    def test_optional_fields_override_old_offer_and_round_half_up(self):
+        def notice(offer):
+            html = shop_sheet().replace("14.554.320.275", "14.554.500.000").replace(
+                "<td>GIỎ", "<td>Chương trình ưu đãi</td><td>Tiêu đề</td><td>CSBH</td>"
+                "<td>Ưu đãi</td><td>Mô tả</td><td>Liên hệ</td><td>GIỎ").replace(
+                "<td>16.144.412.772</td>", "<td>16.144.412.772</td><td>Cũ</td>"
+                f"<td>Tin mới</td><td>Trả chậm</td><td>{offer}</td><td>Gần trường</td><td>01234</td>")
+            return parse_shop(html, "BE601.S03").message
+
+        self.assertEqual(notice("CK 5%"), (
+            "Tin mới\n\n🏢 Mã căn: BE601.S03\n🏬 Loại căn: Shop\n"
+            "📐 Diện tích: 89,9 m² tim tường - 83,5 m² thông thủy\n💵 Giá trước VAT: 14,555 tỷ\n\n"
+            "📋 CSBH: Trả chậm\n🎁 Ưu đãi: CK 5%\n📝 Mô tả: Gần trường\n\n📞 Liên hệ: 01234"))
+        self.assertNotIn("Ưu đãi:", notice(""))
+        self.assertNotIn("Cũ", notice(""))
 
     def test_promotion_uses_its_own_header_and_skips_placeholders(self):
         def sheet(value):
@@ -237,7 +263,7 @@ class DailyNoticeTest(unittest.TestCase):
             self.assertEqual(build_notice(sheet(empty), "BE601.S03"), plain)
         html = sheet(" CK 5% <br> &amp; quà tặng ")
         report = parse_shop(html, "BE601.S03")
-        self.assertEqual(report.message, plain + "\n🎁 Chương trình ưu đãi: CK 5% & quà tặng")
+        self.assertEqual(report.message, plain + "\n\n🎁 Ưu đãi: CK 5% & quà tặng")
         self.assertIn("CK 5% &amp; quà tặng", format_notice(report).html)
         with patch("zalo_bot.integrations.data_sources.read_html", return_value=sheet("-")):
             scan = scan_source("https://example.com/inventory")
@@ -248,9 +274,9 @@ class DailyNoticeTest(unittest.TestCase):
 
         html = """<table class="waffle">
             <tr><th id="42C10">K</th><th id="42C12">M</th></tr>
-            <tr><td>Phân khu</td><td>Mã căn</td><td>DT đất</td><td>DT XD</td>
+            <tr><td>Phân khu</td><td>Mã căn</td><td>Loại căn</td><td>DT đất</td><td>DT XD</td>
                 <td>Giá bán chưa VAT</td><td>TRẠNG THÁI ZALO</td></tr>
-            <tr><td>Bạch Vân</td><td>ĐLHV-169</td><td>80</td><td>242,6</td>
+            <tr><td>Bạch Vân</td><td>ĐLHV-169</td><td>Liền kề</td><td>80</td><td>242,6</td>
                 <td>8.734.794.420</td><td>Đã gửi</td></tr></table>"""
         hidden = """<table><tr><td>Mã căn</td><td>Chương trình ưu đãi</td></tr>
             <tr><td>ĐLHV-203</td><td>Quà</td></tr>
@@ -287,7 +313,7 @@ class DailyNoticeTest(unittest.TestCase):
         from zalo_bot.ui.main_window import NoticeWindow
 
         app = QApplication.instance() or QApplication([])
-        html = shop_sheet().replace("GIỎ", "Ghi chú").replace("<td>Shop</td>", "<td></td>")
+        html = shop_sheet().replace("GIỎ", "Ghi chú")
         report = parse_shop(html, "BE601.S03", "đã chọn")
         photos = (Path("photo.jpg"),)
         with (
@@ -408,10 +434,10 @@ class DailyNoticeTest(unittest.TestCase):
     def test_template_escapes_description_and_uses_zalo_palette_for_headings(self):
         report = parse_shop(shop_sheet(), "BE601.S03")
         template = format_notice(report, "Gần trường & công viên", "View <hồ>")
-        self.assertIn("Căn BE601.S03 – Gần trường & công viên", template.text)
-        self.assertIn("🌳 View: View <hồ>", template.text)
-        self.assertIn('<strong><span style="color:#15a85f">THE BEVERLY</span></strong>', template.html)
-        self.assertIn('<strong><span style="color:#db342e">Căn BE601.S03</span></strong>', template.html)
+        self.assertIn("Mô tả: Gần trường & công viên", template.text)
+        self.assertIn("View: View <hồ>", template.text)
+        self.assertIn('<strong><span style="color:#15a85f">14,554 tỷ</span></strong>', template.html)
+        self.assertIn('<strong><span style="color:#db342e">BE601.S03</span></strong>', template.html)
         self.assertIn("Gần trường &amp; công viên", template.html)
         self.assertIn("View &lt;hồ&gt;", template.html)
 
@@ -419,7 +445,8 @@ class DailyNoticeTest(unittest.TestCase):
         html = shop_sheet().replace("Beverly", "SOLARI_OASIS").replace(">Shop<", ">3PN<")
         report = parse_shop(html, "BE601.S03", "Giỏ hàng độc quyền")
         self.assertEqual(report.kind, "3PN")
-        self.assertIn("SOLARI OASIS", format_notice(report).text)
+        self.assertIn("Loại căn: 3PN", format_notice(report).text)
+        self.assertEqual(report.message.splitlines()[0], "🔥 SIÊU HOT 3PN, GIÁ SIÊU HOT CÓ TẠI SOLARI OASIS 🔥")
         with self.assertRaisesRegex(ValueError, "Beverly"):
             parse_shop(html, "BE601.S03")
 
@@ -452,10 +479,10 @@ class DailyNoticeTest(unittest.TestCase):
     def test_low_rise_tab_reads_the_ptg_link_after_a_merged_header(self):
         html = """
             <table class="waffle">
-              <tr><th>18</th><td>STT</td><td>Dự án</td><td>Mã căn</td><td>Diện tích đất (m2)</td>
+              <tr><th>18</th><td>STT</td><td>Dự án</td><td>Mã căn</td><td>Loại căn</td><td>Diện tích đất (m2)</td>
                   <td>Diện tích Xây dựng (m2)</td><td>Tổng giá (chưa VAT + KPBT)</td>
                   <td colspan="2">Vay HTLS 70%</td><td>PTG</td></tr>
-              <tr><th>19</th><td>1</td><td>Glory</td><td>V3-143</td><td>375</td>
+              <tr><th>19</th><td>1</td><td>Glory</td><td>V3-143</td><td>Biệt thự</td><td>375</td>
                   <td>477,8</td><td>85.223.345.667</td><td>18 tháng</td>
                   <td><a href="https://drive.google.com/file/d/unrelated/view">88.206.162.765</a></td>
                   <td><a href="https://www.google.com/url?q=https%3A%2F%2Fdrive.google.com%2Fdrive%2Fu%2F0%2Ffolders%2Fv3-143">V3-143</a></td></tr>
@@ -470,7 +497,7 @@ class DailyNoticeTest(unittest.TestCase):
         report = parse_shop(html, "v3-143", "Thấp tầng")
         self.assertEqual((report.unit, report.project, report.area, report.building_area, report.price),
                          ("V3-143", "Glory", "375", "477,8", "85.223.345.667"))
-        self.assertIn("Diện tích xây dựng: 477,8 m²", report.message)
+        self.assertIn("375 m² đất - 477,8 m² xây dựng", report.message)
         self.assertNotIn("Loại hình:", report.message)
         self.assertEqual(report.photo_link, DriveItem("folder", "v3-143"))
         self.assertEqual(report.stock_status, "Chưa có trạng thái giỏ hàng")

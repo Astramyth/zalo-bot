@@ -5,7 +5,7 @@ const ZALO_CHOOSE = 'CHỌN GIỜ';
 
 function zaloAdRule_() {
   return SpreadsheetApp.newDataValidation().requireCheckbox(ZALO_CHOOSE)
-    .setAllowInvalid(true).setHelpText('Bấm để chọn ngày và giờ. Tích AB sau khi AD hiện giờ.').build();
+    .setAllowInvalid(true).setHelpText('Bấm để chọn ngày và giờ. Tích AG sau khi AI hiện giờ.').build();
 }
 
 function isZaloAdButton_(cell) {
@@ -47,18 +47,18 @@ function onOpen() {
 function zaloPickerRow_(sheet, row) {
   if (!sheet || !ZALO_PICKER_TABS.includes(sheet.getSheetId()) || sheet.isSheetHidden())
     throw new Error('Tab này chưa bật đăng bài Zalo.');
-  const headers = sheet.getRange(1, 28, 9, 3).getDisplayValues();
+  const headers = sheet.getRange(1, 33, 9, 3).getDisplayValues();
   const header = headers.findIndex(r => r.join('|') === 'ĐĂNG BÀI|TRẠNG THÁI ZALO|HẸN GIỜ ĐĂNG') + 1;
   if (!header || !Number.isInteger(row) || row <= header || row > sheet.getMaxRows())
     throw new Error('Chọn một ô trên dòng chứa mã căn cần đăng.');
   const unit = sheet.getRange(row, 3).getDisplayValue().trim();
-  const box = sheet.getRange(row, 28), status = sheet.getRange(row, 29), when = sheet.getRange(row, 30);
+  const box = sheet.getRange(row, 33), status = sheet.getRange(row, 34), when = sheet.getRange(row, 35);
   if (!unit || box.getDataValidation()?.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.CHECKBOX)
     throw new Error('Dòng này thiếu mã căn hoặc ô Đăng bài.');
   if (box.getValue() === true || /^(Lịch |Webhook )/.test(status.getNote()))
-    throw new Error('Căn đang hẹn hoặc đang xử lý. Để đổi lịch, bỏ tích AB và chờ AC báo “Đã hủy lịch” trước.');
+    throw new Error('Căn đang hẹn hoặc đang xử lý. Để đổi lịch, bỏ tích AG và chờ AH báo “Đã hủy lịch” trước.');
   if (when.getFormula() || when.isPartOfMerge() || !when.canEdit() || !box.canEdit())
-    throw new Error('Kiểm tra quyền sửa AB, AD và công thức hoặc ô gộp ở AD.');
+    throw new Error('Kiểm tra quyền sửa AG, AI và công thức hoặc ô gộp ở AI.');
   return {sheet, box, when, unit, previous:when.getDisplayValue(), row};
 }
 
@@ -105,13 +105,13 @@ function saveZaloPicker(data, text) {
     const ctx = zaloPickerRow_(sheet, data.row);
     if (ctx.unit !== data.unit || ctx.previous !== data.previous)
       throw new Error('Dòng căn hoặc giờ hẹn đã thay đổi. Đóng và chọn lại dòng.');
-    // Script writes do not fire onEdit. Only the user's subsequent AB edit arms a post.
+    // Script writes do not fire onEdit. Only the user's subsequent AG edit arms a post.
     ctx.when.setNumberFormat('@').setValue(text);
     if (isZaloAdButton_(ctx.when)) ctx.when.clearDataValidations();
     SpreadsheetApp.flush();
-    if (ctx.when.getDisplayValue() !== text) throw new Error('Kiểm tra lại giờ trong AD trước khi tích AB.');
-    file.setActiveRange(sheet.getRange(data.row, 28, 1, 3));
-    file.toast('Tích AB' + data.row + ' để xác nhận lịch ' + text, 'Căn ' + ctx.unit, 12);
+    if (ctx.when.getDisplayValue() !== text) throw new Error('Kiểm tra lại giờ trong AI trước khi tích AG.');
+    file.setActiveRange(sheet.getRange(data.row, 33, 1, 3));
+    file.toast('Tích AG' + data.row + ' để xác nhận lịch ' + text, 'Căn ' + ctx.unit, 12);
   } finally { lock.releaseLock(); }
 }
 
@@ -141,7 +141,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #0a887b;outline-offs
 <div class="grid" id="days"></div>
 <div class="row time"><b>Giờ Việt Nam</b><select id="hour" aria-label="Giờ"></select> : <select id="minute" aria-label="Phút"></select></div>
 <div id="message" role="status"></div>
-<div class="row footer"><button id="cancel">Đóng</button><button id="save">Điền giờ vào AD</button></div>
+<div class="row footer"><button id="cancel">Đóng</button><button id="save">Điền giờ vào AI</button></div>
 <script>
 const data = ${JSON.stringify(data).replace(/</g, "\\u003c")};
 const $ = id => document.getElementById(id);
@@ -163,7 +163,7 @@ function summary(){
   const valid = chosen()>now;
   $('save').disabled=busy||!valid;
   $('message').className=valid?'':'error';
-  $('message').textContent=valid ? formatted()+' · Sau khi điền giờ, tích AB'+data.row+' để xác nhận lịch đăng.' : 'Giờ này đã qua. Chọn giờ muộn hơn hoặc ngày mai.';
+  $('message').textContent=valid ? formatted()+' · Sau khi điền giờ, tích AG'+data.row+' để xác nhận lịch đăng.' : 'Giờ này đã qua. Chọn giờ muộn hơn hoặc ngày mai.';
 }
 function pick(time){
   day=Math.floor(time/dayMs)*dayMs;
@@ -206,7 +206,7 @@ $('save').onclick=()=>{
   google.script.run.withSuccessHandler(()=>google.script.host.close()).withFailureHandler(err=>{
     busy=false;
     document.querySelectorAll('button,select').forEach(b=>b.disabled=false);
-    $('save').textContent='Điền giờ vào AD';
+    $('save').textContent='Điền giờ vào AI';
     showMonth(month);
     $('message').className='error';
     $('message').textContent=err.message;

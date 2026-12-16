@@ -98,7 +98,7 @@ class SchedulePage(QWidget):
             return
         count = sum(r["status"] in ("PLANNED", "DUE") for r in rows)
         self.summary.setText(f"{count} lịch chờ · Giờ Việt Nam · Lịch sử 7 ngày" if rows else
-                             "Nhập ngày giờ tại AD rồi tích AB trên Sheet để tạo lịch.")
+                             "Nhập ngày giờ tại AI rồi tích AG trên Sheet để tạo lịch.")
         states = ((), ("PLANNED", "DUE"), ("SENT",), ("MISSED", "EXPIRED", "REVIEW", "ERROR"), ("CANCELLED",))
         allowed = states[self.filter.currentIndex()]
         if allowed:
@@ -145,7 +145,7 @@ class SchedulePage(QWidget):
     def open_sheet(self):
         row = self.selected()
         file_id, gid = row["source"].split("/")
-        url = f"https://docs.google.com/spreadsheets/d/{file_id}/edit#gid={gid}&range=AD{row['row_number']}"
+        url = f"https://docs.google.com/spreadsheets/d/{file_id}/edit#gid={gid}&range=AI{row['row_number']}"
         QDesktopServices.openUrl(QUrl(url))
 
     def change(self, row, wanted):

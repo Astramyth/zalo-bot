@@ -3,6 +3,7 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
 from html import escape
 from tempfile import TemporaryDirectory
 from urllib.error import URLError
@@ -39,6 +40,11 @@ class ShopNotice:
     stock_status: str = "Chưa xác định"
     building_area: str = ""
     promotion: str = ""
+    net_area: str = ""
+    title: str = ""
+    policy: str = ""
+    description: str = ""
+    contact: str = ""
 
     @property
     def message(self):
@@ -72,35 +78,49 @@ class NoticeTemplate:
         return "".join(f"<p>{''.join(run.html for run in line) or '<br>'}</p>" for line in self.lines)
 
 
+def notice_heading(report):
+    title = report.title.strip()
+    if title:
+        return (TextRun(title, True),)
+    project = clean_text(report.project.replace("_", " ")).upper()
+    if project == "BEVERLY":
+        project = "THE BEVERLY"
+    return (
+        TextRun("🔥 SIÊU HOT ", True), TextRun(report.kind.upper(), True, "#15a85f"),
+        TextRun(", GIÁ SIÊU HOT CÓ TẠI ", True), TextRun(project, True, "#15a85f"), TextRun(" 🔥"),
+    )
+
+
 def format_notice(report, description="", view=""):
-    description = " ".join(description.split())
-    view = clean_text(view) or report.view
-    green, red = "#15a85f", "#db342e"
-    project = "THE BEVERLY" if report.project.casefold() == "beverly" else report.project.replace("_", " ").upper()
-    unit = [TextRun("🏢 "), TextRun(f"Căn {report.unit}", True, red)]
-    if description:
-        unit.append(TextRun(f" – {description}"))
-    area_label = "Diện tích" if report.area_label == "Diện tích tim tường" else report.area_label
-    fields = [(f"📐 {area_label}", f"{report.area} m²")]
-    if report.building_area:
-        fields.append(("📐 Diện tích xây dựng", f"{report.building_area} m²"))
-    if report.kind:
-        fields.append(("🏬 Loại hình", report.kind))
-    fields.append(("💵 Giá trước VAT", f"{report.price} VNĐ"))
-    if report.promotion:
-        fields.append(("🎁 Chương trình ưu đãi", report.promotion))
-    if view:
-        fields.append(("🌳 View", view))
-    heading = (TextRun("🔥 SIÊU HOT ", True), TextRun(report.kind.upper(), True, green),
-               TextRun(", GIÁ SIÊU HOT CÓ TẠI ", True), TextRun(project, True, green), TextRun(" 🔥"))
-    if not report.kind:
-        heading = (TextRun("GIỎ HÀNG ", True), TextRun(project, True, green))
-    return NoticeTemplate((
-        heading,
-        (),
-        tuple(unit),
-        *((TextRun(f"{label}: ", True), TextRun(value)) for label, value in fields),
-    ))
+    amount = (Decimal(report.price.replace(".", "")) / 1_000_000_000).quantize(
+        Decimal("0.001"), rounding=ROUND_HALF_UP)
+    price = f"{amount:.3f}".replace(".", ",") + " tỷ"
+    area = f"{report.area} m²"
+    if report.area_label == "Diện tích đất":
+        area += " đất"
+        if report.building_area:
+            area += f" - {report.building_area} m² xây dựng"
+    elif report.net_area:
+        area += f" tim tường - {report.net_area} m² thông thủy"
+
+    lines = [
+        notice_heading(report), (),
+        (TextRun("🏢 Mã căn: ", True), TextRun(report.unit, True, "#db342e")),
+        (TextRun("🏬 Loại căn: ", True), TextRun(report.kind)),
+        (TextRun("📐 Diện tích: ", True), TextRun(area)),
+        (TextRun("💵 Giá trước VAT: ", True), TextRun(price, True, "#15a85f")),
+    ]
+    details = clean_text(description) or report.description
+    if clean_text(view):
+        details = " · ".join(filter(None, (details, f"View: {clean_text(view)}")))
+    extras = [(TextRun(f"{label}: ", True), TextRun(value))
+              for label, value in (("📋 CSBH", report.policy), ("🎁 Ưu đãi", report.promotion), ("📝 Mô tả", details))
+              if value]
+    if extras:
+        lines.extend([(), *extras])
+    if report.contact:
+        lines.extend([(), (TextRun("📞 Liên hệ: ", True), TextRun(report.contact))])
+    return NoticeTemplate(tuple(lines))
 
 
 def stock_status(text, colors, blocked_colors):
@@ -175,13 +195,15 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
         raise ValueError(f"Căn {unit_code} thiếu phân khu.")
     if source == DEFAULT_SOURCE and (project.casefold() not in {"beverly", "the beverly"} or unit_type.casefold() not in {"shop", "shop khối đế"}):
         raise ValueError(f"Căn {unit_code} chưa được xác nhận là shop Beverly.")
-    if unit_type.casefold() in {"shop", "shop khối đế"}:
-        unit_type = "Shop khối đế"
+    if not promotion_text(unit_type):
+        raise ValueError(f"Căn {unit_code} thiếu loại căn.")
 
     area = re.sub(r"\s*m(?:²|2)$", "", field("area"), flags=re.I)
     building_area = re.sub(r"\s*m(?:²|2)$", "", field("building_area"), flags=re.I)
-    if re.fullmatch(r"\d+\.\d{1,2}", building_area):
-        building_area = building_area.replace(".", ",")
+    net_area = re.sub(r"\s*m(?:²|2)$", "", field("net_area"), flags=re.I)
+    for key, value in (("building_area", building_area), ("net_area", net_area)):
+        if key in indexes and (not re.fullmatch(r"\d+(?:[.,]\d+)?", value) or float(value.replace(",", ".")) <= 0):
+            raise ValueError(f"{FIELDS[key][0]} của {unit_code} không hợp lệ.")
     price = re.sub(r"\s*(?:VNĐ|VND|đ)$", "", field("price"), flags=re.I)
     if not re.fullmatch(r"[0-9]+(?:,[0-9]+)?", area) or float(area.replace(",", ".")) <= 0:
         raise ValueError(f"Diện tích của {unit_code} không hợp lệ.")
@@ -196,7 +218,10 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
     area_header = headers[indexes["area"]].casefold()
     area_label = "Diện tích tim tường" if "tim" in area_header else ("Diện tích đất" if "đất" in area_header else "Diện tích")
     return ShopNotice(unit_code, project, area, unit_type, price, photo_link, area_label, field("view"), status,
-                      building_area, promotion_text(field("promotion")))
+                      building_area=building_area.replace(".", ","), net_area=net_area.replace(".", ","),
+                      promotion=promotion_text(field("offer" if "offer" in indexes else "promotion")),
+                      title=field("title"), policy=field("policy"), description=field("description"),
+                      contact=field("contact"))
 
 
 def assess_notice_units(sheet, headers, indexes, rows):
@@ -252,7 +277,7 @@ def main():
     parser.add_argument("--unit", default=TEST_UNIT, help=f"Mã căn cần đọc. Mặc định {TEST_UNIT}.")
     parser.add_argument("--photo", action="append", help="Ảnh trên máy thay cho ảnh Drive. Có thể truyền nhiều lần.")
     parser.add_argument("--all-photos", action="store_true", help="Gửi tất cả ảnh trong thư mục Drive của căn.")
-    parser.add_argument("--description", default="", help="Mô tả ngắn sau mã căn.")
+    parser.add_argument("--description", default="", help="Mô tả ngắn thay cho ô Mô tả trên bảng.")
     parser.add_argument("--view", default="", help="Thông tin View của căn, nếu đã xác nhận.")
     args = parser.parse_args()
     group = " ".join(args.group.split())

@@ -3,7 +3,8 @@ const FILE_ID = 'YOUR_SPREADSHEET_ID';
 const TAB_ID = 'YOUR_GID';
 const OTHER_TABS = [];
 const TARGETS = [[FILE_ID, TAB_ID], ...OTHER_TABS];
-const CHECK = 28, STATUS = 29, WHEN = 30;
+const POST_FIELDS = ['Tiêu đề', 'CSBH', 'Ưu đãi', 'Mô tả', 'Liên hệ'];
+const FIRST_FIELD = 28, CHECK = FIRST_FIELD + POST_FIELDS.length, STATUS = CHECK + 1, WHEN = CHECK + 2;
 const TITLE = ['ĐĂNG BÀI', 'TRẠNG THÁI ZALO'];
 const WHEN_TITLE = 'HẸN GIỜ ĐĂNG', VN = 'Asia/Ho_Chi_Minh';
 
@@ -14,7 +15,7 @@ function target_([fileId, gid]) {
 }
 
 function layout_(sheet) {
-  const rows = sheet.getRange('A1:AC10').getDisplayValues();
+  const rows = sheet.getRange('A1:AA10').getDisplayValues();
   for (const header of [4, 8, 9]) {
     const names = rows[header - 1].map(v => v.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase());
     if (names[1] !== 'phân khu' || names[2] !== 'mã căn') continue;
@@ -22,9 +23,9 @@ function layout_(sheet) {
     const kind = col(/^loại căn$/), area = col(/^dt (đất|tim)$/);
     const price = col(/^giá bán chưa vat\b/), photo = col(/^hình căn\b/), stock = col(/^giỏ$/);
     const areaType = names[area] === 'dt tim' ? 'tim' : 'land';
-    const building = col(/^dt xd$/), promotion = col(/^chương trình ưu đãi(?: |$)/);
-    if ([kind, area, price, photo, stock].includes(-1) || (areaType === 'land' && building < 0)) break;
-    return {header, kind, area, areaType, building, price, photo, stock, promotion};
+    const building = col(/^dt xd$/), net = col(/^dt (tt|thông thủy|thông thuỷ)$/);
+    if ([kind, area, price, photo, stock].includes(-1) || (areaType === 'land' ? building < 0 : net < 0)) break;
+    return {header, kind, area, areaType, building, price, photo, stock, net};
   }
   throw new Error('Kiểm tra tiêu đề giỏ hàng tại hàng 4, 8 hoặc 9.');
 }
@@ -107,7 +108,7 @@ function setupSchedules() {
   for (const pair of TARGETS) {
     const {sheet, layout} = target_(pair);
     if (sheet.getRange(layout.header, CHECK, 1, 2).getDisplayValues()[0].join('|') !== TITLE.join('|'))
-      throw new Error('Chưa cài AB–AC tại ' + sheet.getName());
+      throw new Error('Chưa cài AG–AH tại ' + sheet.getName());
     setupTime_(sheet, layout.header);
   }
   installClock_();
@@ -120,24 +121,87 @@ function setupTime_(sheet, header) {
   if (sheet.getRange(header, WHEN).getDisplayValue() !== WHEN_TITLE) {
     if (!range.isBlank() || range.isPartOfMerge() || range.getNotes().some(r => r[0]) ||
         range.getDataValidations().some(r => r[0])) sheet.insertColumnBefore(WHEN);
-    if (!sheet.getRange(header, WHEN, size + 1, 1).isBlank()) throw new Error('AD đang có dữ liệu.');
+    if (!sheet.getRange(header, WHEN, size + 1, 1).isBlank()) throw new Error('AI đang có dữ liệu.');
     sheet.getRange(header, WHEN).setValue(WHEN_TITLE).setBackground('#096757').setFontColor('#ffffff')
       .setFontWeight('bold').setHorizontalAlignment('center').setFontSize(11).setWrap(true)
-      .setNote('Giờ Việt Nam · dd/MM/yyyy HH:mm. Để trống rồi tích AB để đăng ngay. Bỏ tích AB để hủy lịch.');
+      .setNote('Giờ Việt Nam · dd/MM/yyyy HH:mm. Để trống rồi tích AG để đăng ngay. Bỏ tích AG để hủy lịch.');
   }
   sheet.showColumns(WHEN);
   sheet.setColumnWidth(WHEN, 195);
   sheet.getRange(header + 1, WHEN, size, 1).setNumberFormat('@').setFontSize(11).setHorizontalAlignment('center');
-  console.log(sheet.getName() + ' · AD' + (header + 1));
+  console.log(sheet.getName() + ' · AI' + (header + 1));
+}
+
+// Insert once, preserving existing checkboxes, notes, times and columns to the right.
+function setupPostFields() {
+  locked_(() => {
+    const targets = TARGETS.map(target_);
+    for (const {sheet, layout} of targets) {
+      const h = layout.header;
+      const current = sheet.getRange(h, FIRST_FIELD, 1, 3).getDisplayValues()[0];
+      if (current.join('|') === [...TITLE, WHEN_TITLE].join('|')) {
+        const range = sheet.getRange(h+1, FIRST_FIELD, sheet.getMaxRows()-h, 2);
+        if (range.getValues().some(r => r[0] === true) ||
+            range.getNotes().some(r => /^(Webhook |Lịch )/.test(r[1])))
+          throw new Error('Còn lệnh đăng hoặc lịch chờ tại ' + sheet.getName());
+      } else if (!hasPostFields_(sheet, h) ||
+          sheet.getRange(h, CHECK, 1, 3).getDisplayValues()[0].join('|') !== [...TITLE, WHEN_TITLE].join('|')) {
+        throw new Error('Kiểm tra cột đăng bài tại ' + sheet.getName());
+      }
+    }
+    for (const {sheet, layout} of targets) {
+      setupFields_(sheet, layout.header);
+      console.log(sheet.getName() + ' · ' + sheet.getRange(layout.header, FIRST_FIELD, 1, 8).getDisplayValues()[0].join(' | '));
+    }
+  });
+}
+
+function hasPostFields_(sheet, h) {
+  return sheet.getMaxColumns() >= CHECK-1 &&
+    sheet.getRange(h, FIRST_FIELD, 1, POST_FIELDS.length).getDisplayValues()[0].join('|') === POST_FIELDS.join('|');
+}
+
+function setupFields_(sheet, h) {
+  if (hasPostFields_(sheet, h)) return;
+  if (sheet.getMaxColumns() < FIRST_FIELD) sheet.insertColumnsAfter(sheet.getMaxColumns(), FIRST_FIELD-sheet.getMaxColumns());
+  const existing = sheet.getRange(h, FIRST_FIELD).getDisplayValue();
+  if (existing && existing !== TITLE[0]) throw new Error('Kiểm tra cột AB tại ' + sheet.getName());
+  sheet.insertColumnsBefore(FIRST_FIELD, POST_FIELDS.length);
+  const n = sheet.getMaxRows() - h;
+  const fields = sheet.getRange(h, FIRST_FIELD, n+1, POST_FIELDS.length);
+  // Newly inserted columns can inherit FALSE values from the adjacent checkboxes.
+  fields.clearDataValidations().clearContent().setNumberFormat('@').setWrap(true);
+  sheet.showColumns(FIRST_FIELD, POST_FIELDS.length);
+  [220,220,200,280,200].forEach((w,i) => sheet.setColumnWidth(FIRST_FIELD+i,w));
+  sheet.getRange(h+1, FIRST_FIELD, n, POST_FIELDS.length).setHorizontalAlignment('left')
+    .setVerticalAlignment('middle').setFontWeight('normal').setFontColor('#172f46').setBackground('#f2f8fc');
+  sheet.getRange(h, FIRST_FIELD, 1, POST_FIELDS.length).setValues([POST_FIELDS])
+    .setBackground('#215578').setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center')
+    .setNotes([POST_FIELDS.map(name => name === 'Tiêu đề' ? 'Để trống để bot tự tạo tiêu đề 🔥 SIÊU HOT theo loại căn và phân khu.'
+      : (name === 'CSBH' ? 'Chính sách bán hàng' : name) + ' · Không bắt buộc. Bỏ trống để ẩn trong tin Zalo.')]);
+  if (sheet.getMaxColumns() >= WHEN && sheet.getRange(h, WHEN).getDisplayValue() === WHEN_TITLE) {
+    sheet.getRange(h, WHEN).setNote('Giờ Việt Nam · dd/MM/yyyy HH:mm. Để trống rồi tích AG để đăng ngay. Bỏ tích AG để hủy lịch.');
+    if (typeof zaloAdRule_ === 'function') {
+      const times = sheet.getRange(h+1, WHEN, n, 1);
+      const rules = times.getDataValidations(), rule = zaloAdRule_();
+      for (const row of rules) {
+        if (row[0]?.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX &&
+            row[0].getCriteriaValues()[0] === ZALO_CHOOSE) row[0] = rule;
+      }
+      times.setDataValidations(rules);
+    }
+  }
 }
 
 function setupTab_({sheet, layout}) {
+  setupFields_(sheet, layout.header);
+  if (sheet.getMaxColumns() < WHEN) sheet.insertColumnsAfter(sheet.getMaxColumns(), WHEN-sheet.getMaxColumns());
   const first = layout.header + 1;
   const header = sheet.getRange(layout.header, CHECK, 1, 2);
   const existing = header.getDisplayValues()[0];
   const size = sheet.getMaxRows() - layout.header;
   const fresh = sheet.getRange(layout.header, CHECK, size + 1, 2).isBlank();
-  if (!fresh && existing.join('|') !== TITLE.join('|')) throw new Error('AB hoặc AC có dữ liệu. Dừng để tránh ghi đè.');
+  if (!fresh && existing.join('|') !== TITLE.join('|')) throw new Error('AG hoặc AH có dữ liệu. Dừng để tránh ghi đè.');
   if (fresh) {
     sheet.showColumns(CHECK, 2);
     header.setValues([TITLE]).setBackground('#096757').setFontColor('#ffffff')
@@ -149,7 +213,7 @@ function setupTab_({sheet, layout}) {
   range.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().setAllowInvalid(false).build());
   sheet.getRange(first, STATUS, size, 1).setWrap(true);
   setupTime_(sheet, layout.header);
-  console.log('Đã cài tại ' + sheet.getName() + ' · AB' + first + ' trở đi.');
+  console.log('Đã cài tại ' + sheet.getName() + ' · AG' + first + ' trở đi.');
 }
 
 function snapshot_(sheet, index, layout = layout_(sheet)) {
@@ -183,9 +247,13 @@ function snapshot_(sheet, index, layout = layout_(sheet)) {
     if (links.length > 1) throw new Error('Cần đúng một link Drive ở cột Hình căn.');
     photo = links[0] || cell.hyperlink || '';
   }
-  const promotion = layout.promotion < 0 ? '' : span.getDisplayValues()[0][layout.promotion].trim();
+  if (!hasPostFields_(sheet, layout.header)) throw new Error('Kiểm tra tiêu đề AB–AF.');
+  const [title, policy, promotion, description, contact] = span.getDisplayValues()[0]
+    .slice(FIRST_FIELD-1, CHECK-1).map(v => v.trim());
   return {unit, project: text(1), kind: text(layout.kind), area: text(layout.area), areaType: layout.areaType,
-    building: text(layout.building), price: text(layout.price), promotion, photo, stock, blocked: blocked ? 'yes' : 'no'};
+    building: text(layout.building), net: text(layout.net), price: text(layout.price),
+    title, policy, promotion, description, contact, photo, stock,
+    blocked: blocked ? 'yes' : 'no'};
 }
 
 function vietnamTime_(seconds) {
@@ -202,7 +270,7 @@ function readTime_(cell) {
     if (date.getUTCFullYear() === y && date.getUTCMonth() === m-1 && date.getUTCDate() === d &&
         date.getUTCHours() === h && date.getUTCMinutes() === min) return date.getTime()/1000 - 7*3600;
   }
-  throw new Error('Nhập AD theo dd/MM/yyyy HH:mm (giờ Việt Nam).');
+  throw new Error('Nhập AI theo dd/MM/yyyy HH:mm (giờ Việt Nam).');
 }
 
 function locked_(fn) {
@@ -236,7 +304,7 @@ function schedule_(ctx, id, due) {
   status.setNote('Lịch ' + id + ' ' + due).setValue('🕒 Đã lên lịch · ' + vietnamTime_(due));
 }
 
-// AD is a launcher only while empty. The custom checked value can never be
+// AI is a launcher only while empty. The custom checked value can never be
 // parsed as a date or mistaken for a blank immediate-send request.
 function setupZaloButtons() {
   if (typeof openZaloPickerForRow_ !== 'function')
@@ -244,7 +312,7 @@ function setupZaloButtons() {
   for (const pair of TARGETS) {
     const {sheet, layout:{header}} = target_(pair);
     const title = sheet.getRange(header, WHEN);
-    if (title.getValue() !== WHEN_TITLE) throw new Error('Kiểm tra AD tại ' + sheet.getName());
+    if (title.getValue() !== WHEN_TITLE) throw new Error('Kiểm tra AI tại ' + sheet.getName());
     const count = sheet.getLastRow() - header;
     if (count < 1) continue;
     const cells = sheet.getRange(header+1, WHEN, count, 1);
@@ -259,8 +327,8 @@ function setupZaloButtons() {
       }
     }
     if (added) cells.setDataValidations(rules);
-    title.setNote('Bấm ô vuông bên dưới để chọn ngày và giờ Việt Nam. Chờ AD hiện giờ rồi tích AB để hẹn. Để trống AD và tích AB để đăng ngay.');
-    console.log(sheet.getName() + ' · Thêm ' + added + ' nút AD');
+    title.setNote('Bấm ô vuông bên dưới để chọn ngày và giờ Việt Nam. Chờ AI hiện giờ rồi tích AG để hẹn. Để trống AI và tích AG để đăng ngay.');
+    console.log(sheet.getName() + ' · Thêm ' + added + ' nút AI');
   }
 }
 
@@ -349,6 +417,7 @@ function scheduledRow_(plan, settings) {
   const {sheet, layout} = target_(pair);
   const prefix = 'Lịch ' + plan.id + ' ';
   const note = prefix + plan.due;
+  if (!hasPostFields_(sheet, layout.header)) return;
   let index = plan.idx;
   if (index > sheet.getMaxRows() || sheet.getRange(index, STATUS).getNote() !== note) {
     const notes = sheet.getRange(layout.header+1, STATUS, sheet.getMaxRows()-layout.header, 1).getNotes();

@@ -17,16 +17,16 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 
 ### Kiểm tra ưu đãi và các mẫu giỏ hàng
 
-1. Dùng **Quét nguồn** trên bản sao HVB. Đọc căn có nội dung trong **Chương trình ưu đãi** và kiểm tra đúng một dòng 🎁 sau giá. Thử thêm một căn có dấu `-` và một căn có ô trống. Hai tin này phải bỏ hẳn dòng ưu đãi.
+1. Dùng **Quét nguồn** trên bản sao HVB. Thử một căn để trống AB–AF và một căn có đủ năm trường. Kiểm tra tiêu đề, CSBH, ưu đãi từ AD, mô tả và liên hệ. Đối chiếu giá theo tỷ, ba số thập phân. Với VK4-83 kiểm tra ảnh chính và 5 ảnh vay, không lấy thư mục CŨ.
 2. Kiểm tra GHC với một căn Bạch Vân. Đối chiếu mã căn, diện tích đất và diện tích xây dựng. Nếu thiếu link Drive, ứng dụng vẫn xem được nội dung, còn webhook phải báo thiếu ảnh.
-3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
+3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, **DT TT**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
 
 ### Kiểm tra checkbox trên bản sao HVB
 
 1. Làm theo [cấu hình webhook](webhook.md) ở chế độ thử. Chạy `testWebhook` và kiểm tra tên tab trong nhật ký. Dùng Node.js khi chạy bộ test ở trên để kiểm tra cả hàm `postOnEdit` mô phỏng.
-2. Chọn một dòng có mã duy nhất và đủ dữ liệu. Tích một ô AB, chờ AC hiện **Thử OK** và AB tự bỏ tích. Đối chiếu tin nháp trong cửa sổ Webhook. Nhóm phải không có tin mới.
+2. Chọn một dòng có mã duy nhất và đủ dữ liệu. Tích một ô AG, chờ AH hiện **Thử OK** và AG tự bỏ tích. Đối chiếu tin nháp trong cửa sổ Webhook. Nhóm phải không có tin mới.
 3. Nếu dùng tên miền cố định, mở lại bot, bỏ chọn Quick Tunnel và bật webhook ở chế độ thử. Chạy lại `testWebhook` với cùng URL. Nhật ký phải hiện **Kết nối OK · Chạy thử**.
-4. Nếu cần kiểm tra gửi thật, làm theo [bước chuyển chế độ](webhook.md#3-khi-muốn-thử-gửi-thật-vào-nhóm-kiểm-thử) rồi tích đúng một lần. Kiểm tra AC báo **Đã gửi chữ và ảnh** và nhóm có đúng một bài với đủ ảnh. Trả cả hai phía về chạy thử khi kết thúc.
+4. Nếu cần kiểm tra gửi thật, làm theo [bước chuyển chế độ](webhook.md#3-khi-muốn-thử-gửi-thật-vào-nhóm-kiểm-thử) rồi tích đúng một lần. Kiểm tra AH báo **Đã gửi chữ và ảnh** và nhóm có đúng một bài với đủ ảnh. Trả cả hai phía về chạy thử khi kết thúc.
 
 ## 2. Kiểm tra giao diện và xem trước nội dung
 

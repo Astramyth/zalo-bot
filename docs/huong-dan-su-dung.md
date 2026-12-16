@@ -10,31 +10,46 @@
 
 1. Mở tab đã được cấu hình, ví dụ **Độc quyền GH HVB**. Khi thử nghiệm, dùng bản sao và nhóm **TEST BOT**.
 2. Tìm mã căn ở **C**. Cùng dòng đó, đối chiếu phân khu, diện tích, giá bán chưa VAT, ảnh Drive và tình trạng giỏ. Với HVB, các cột tương ứng là **B, J/K, M, W, X**. Nếu chưa rõ căn còn bán hay không, hỏi người quản lý trước khi đăng.
-3. Để trống **AD – HẸN GIỜ ĐĂNG** để gửi ngay. Muốn hẹn, nhập ngày giờ Việt Nam trước, ví dụ `20/12/2026 08:30`. Tích đúng **một ô AB – ĐĂNG BÀI** ở dòng cần đăng. Không kéo điền hay dán hàng loạt.
-4. Theo dõi **AC – TRẠNG THÁI ZALO**. Trong lúc chờ, giữ nguyên dòng và thứ tự bảng. Khi xử lý xong, ô AB thường tự bỏ tích. Đọc kết quả và giờ ở AC trước khi thao tác tiếp.
+3. Để trống **AI – HẸN GIỜ ĐĂNG** để gửi ngay. Muốn hẹn, nhập ngày giờ Việt Nam trước, ví dụ `20/12/2026 08:30`. Tích đúng **một ô AG – ĐĂNG BÀI** ở dòng cần đăng. Không kéo điền hay dán hàng loạt.
+4. Theo dõi **AH – TRẠNG THÁI ZALO**. Trong lúc chờ, giữ nguyên dòng và thứ tự bảng. Khi xử lý xong, ô AG thường tự bỏ tích. Đọc kết quả và giờ ở AH trước khi thao tác tiếp.
 
-**Ví dụ** — Nếu C5 đang là `VK4-83` và đây là căn bạn muốn đăng, tích **AB5** rồi đọc **AC5**. Sau khi lọc hoặc sắp xếp, hãy tìm lại mã căn vì số dòng có thể đã đổi.
+**Ví dụ** — Nếu C5 đang là `VK4-83` và đây là căn bạn muốn đăng, tích **AG5** rồi đọc **AH5**. Sau khi lọc hoặc sắp xếp, hãy tìm lại mã căn vì số dòng có thể đã đổi.
 
-Nếu ô **Chương trình ưu đãi** có nội dung, bot thêm một dòng 🎁 ngay sau giá trước VAT. Bot bỏ qua ô trống, dấu gạch ngang, giá trị 0 hoặc tab thiếu cột này. Giá trước VAT vẫn giữ nguyên. Các cột quà tặng và thông tin “Chưa trừ ưu đãi” trong tiêu đề giá không được dùng làm nội dung ưu đãi.
+**Tiêu đề (AB)** có thể để trống. Bot sẽ tự tạo tiêu đề 🔥 SIÊU HOT theo loại căn và phân khu. Nếu tự nhập tiêu đề, bạn có thể kèm emoji và bot sẽ dùng đúng tiêu đề đó.
+
+**Nội dung tự chọn** gồm chính sách bán hàng ở AC, ưu đãi ở AD, mô tả ở AE và liên hệ ở AF. Ô nào trống thì tin bỏ phần đó. Cột L của VHHVB không tự điền vào Ưu đãi. Cột liên hệ dùng định dạng văn bản để giữ số 0 đầu số điện thoại.
+
+Bot lấy mã căn, loại căn, hai diện tích và giá trước VAT từ dòng đã chọn. Giá được làm tròn đến ba chữ số thập phân theo đơn vị tỷ đồng. Với VHGP, diện tích lần lượt là tim tường và thông thủy. Ví dụ tin VHHVB khi để trống AB–AF
+
+```text
+🔥 SIÊU HOT LIỀN KỀ, GIÁ SIÊU HOT CÓ TẠI BẠCH VÂN 🔥
+
+🏢 Mã căn: VK4-83
+🏬 Loại căn: Liền kề
+📐 Diện tích: 75 m² đất - 228,2 m² xây dựng
+💵 Giá trước VAT: 9,320 tỷ
+```
+
+Với VHHVB, bot lấy ảnh căn và các ảnh trong thư mục con VAY, chẳng hạn VAY 70%. Chọn **Tất cả ảnh từ Drive** nếu muốn lấy thêm các ảnh khác ở thư mục chính của căn. Bot bỏ qua thư mục CŨ.
 
 ### Hẹn giờ, đổi giờ và hủy
 
 **Chọn ngày giờ bằng chuột** trên Google Sheets bản web.
 
-1. Bấm **ô vuông ở AD** trên dòng cần hẹn rồi chờ cửa sổ chọn giờ hiện ra. Ô vuông sẽ tự bỏ tích. Chưa tích AB trong lúc này. Nếu không thấy ô vuông, chọn dòng căn rồi dùng **Hẹn giờ Zalo → Chọn ngày và giờ đăng**. Lần đầu Google có thể yêu cầu cấp quyền.
+1. Bấm **ô vuông ở AI** trên dòng cần hẹn rồi chờ cửa sổ chọn giờ hiện ra. Ô vuông sẽ tự bỏ tích. Chưa tích AG trong lúc này. Nếu không thấy ô vuông, chọn dòng căn rồi dùng **Hẹn giờ Zalo → Chọn ngày và giờ đăng**. Lần đầu Google có thể yêu cầu cấp quyền.
 2. Kiểm tra mã căn và dòng ở đầu cửa sổ. Chọn ngày trên lịch hoặc bấm **Hôm nay**, **Ngày mai**, **Sau 30 phút**. Chọn giờ và phút theo giờ Việt Nam.
-3. Bấm **Điền giờ vào AD**. Kiểm tra giờ vừa điền, sau đó **tích AB** để xác nhận. Đóng cửa sổ khi chưa bấm điền giờ sẽ giữ nguyên dữ liệu.
-4. Nếu muốn đổi bằng popup, bỏ tích AB, đợi AC hiện **Đã hủy lịch**, rồi xóa giờ ở AD để hiện lại ô vuông. Chọn lại ngày giờ và tích AB. Để đăng ngay, để ô vuông AD trống rồi tích AB.
+3. Bấm **Điền giờ vào AI**. Kiểm tra giờ vừa điền, sau đó **tích AG** để xác nhận. Đóng cửa sổ khi chưa bấm điền giờ sẽ giữ nguyên dữ liệu.
+4. Nếu muốn đổi bằng popup, bỏ tích AG, đợi AH hiện **Đã hủy lịch**, rồi xóa giờ ở AI để hiện lại ô vuông. Chọn lại ngày giờ và tích AG. Để đăng ngay, để ô vuông AI trống rồi tích AG.
 
-- Kiểm tra AC hiện **Đã lên lịch** kèm đúng ngày giờ và AB vẫn được tích. Nếu nhập sai hoặc chọn giờ đã qua, sửa AD rồi tích lại.
-- **Đổi giờ** bằng cách sửa AD khi AB đang được tích. **Hủy** bằng cách bỏ tích AB. Xóa AD trong lúc chờ cũng hủy lịch. Để chuyển sang gửi ngay, chờ AC xác nhận hủy, xóa AD rồi tích lại AB.
+- Kiểm tra AH hiện **Đã lên lịch** kèm đúng ngày giờ và AG vẫn được tích. Nếu nhập sai hoặc chọn giờ đã qua, sửa AI rồi tích lại.
+- **Đổi giờ** bằng cách sửa AI khi AG đang được tích. **Hủy** bằng cách bỏ tích AG. Xóa AI trong lúc chờ cũng hủy lịch. Để chuyển sang gửi ngay, chờ AH xác nhận hủy, xóa AI rồi tích lại AG.
 - Trong ứng dụng Windows, chọn tab **Lịch đăng bài**. Chọn một dòng để mở Sheet, đổi giờ hoặc hủy. Chờ đồng bộ sang Sheet, thường trong lần kiểm tra mỗi phút tiếp theo. Lịch sử trên tab hiển thị 7 ngày gần nhất.
-- Giữ webhook chạy đúng nhóm và chế độ khi đặt lịch và khi đến giờ. Lịch vẫn còn khi mở lại ứng dụng. Nếu máy tắt qua giờ hẹn, AC báo **Quá hạn** khi kết nối lại. Chọn giờ mới và tích lại nếu vẫn muốn đăng.
-- Đến giờ, bot đọc lại giá, ưu đãi, trạng thái và ảnh. Các căn cùng giờ được xử lý lần lượt nên giờ gửi có thể muộn hơn giờ hẹn. Khi đã gửi thành công, AB tự bỏ tích, AD tự xóa và AC ghi giờ gửi. Khi AC đã hiện **Đang gửi**, thao tác hủy không thu hồi tin.
+- Giữ webhook chạy đúng nhóm và chế độ khi đặt lịch và khi đến giờ. Lịch vẫn còn khi mở lại ứng dụng. Nếu máy tắt qua giờ hẹn, AH báo **Quá hạn** khi kết nối lại. Chọn giờ mới và tích lại nếu vẫn muốn đăng.
+- Đến giờ, bot đọc lại giá, ưu đãi, trạng thái và ảnh. Các căn cùng giờ được xử lý lần lượt nên giờ gửi có thể muộn hơn giờ hẹn. Khi đã gửi thành công, AG tự bỏ tích, AI tự xóa và AH ghi giờ gửi. Khi AH đã hiện **Đang gửi**, thao tác hủy không thu hồi tin.
 
 ## 2. Đọc kết quả và xử lý sự cố
 
-| Nội dung ở AC | Việc cần làm |
+| Nội dung ở AH | Việc cần làm |
 | --- | --- |
 | Đang tiếp nhận… / Đang xử lý… / Đang gửi… | Chờ kết quả. Không tích lại hoặc sửa dòng. |
 | Thử OK · chưa tải ảnh, chưa gửi Zalo | Bot đã kiểm tra dữ liệu và soạn tin nháp. Người quản lý có thể xem nội dung trong **Kết nối**. |
@@ -44,10 +59,10 @@ Nếu ô **Chương trình ưu đãi** có nội dung, bot thêm một dòng �
 | Thiếu link ảnh / Không tải được ảnh | Kiểm tra cột Hình căn trỏ đến đúng tệp hoặc thư mục Drive của căn. Nhờ người quản lý kiểm tra quyền tải ảnh. |
 | Check Admin | Liên hệ quản lý để xác nhận tình trạng căn trước khi đăng. |
 | Dòng thay đổi. Đã hủy gửi. | Kiểm tra lại toàn bộ dòng và tình trạng căn trước khi tạo yêu cầu mới. |
-| Chưa rõ kết quả / Chưa xác nhận đủ chữ và ảnh / Bot đã khởi động lại | Mở nhóm, tìm mã căn theo giờ ghi ở AC. Nếu chỉ thiếu ảnh, gửi bổ sung phần thiếu. |
-| AC trống, vẫn hiện giờ cũ hoặc báo lỗi kết nối | Báo người quản lý tên tab, mã căn, số dòng, giờ thao tác và thông báo lỗi. |
+| Chưa rõ kết quả / Chưa xác nhận đủ chữ và ảnh / Bot đã khởi động lại | Mở nhóm, tìm mã căn theo giờ ghi ở AH. Nếu chỉ thiếu ảnh, gửi bổ sung phần thiếu. |
+| AH trống, vẫn hiện giờ cũ hoặc báo lỗi kết nối | Báo người quản lý tên tab, mã căn, số dòng, giờ thao tác và thông báo lỗi. |
 
-**Tránh đăng trùng.** Bỏ tích không thu hồi được tin đã gửi. Tích lại tạo một yêu cầu mới, kể cả với cùng mã căn. Nếu AC bị treo, hãy kiểm tra nhóm trước. Nếu sau 6 phút vẫn chưa có kết quả, nhờ người quản lý kiểm tra lịch sử thực thi trước khi thử lại.
+**Tránh đăng trùng.** Bỏ tích không thu hồi được tin đã gửi. Tích lại tạo một yêu cầu mới, kể cả với cùng mã căn. Nếu AH bị treo, hãy kiểm tra nhóm trước. Nếu sau 6 phút vẫn chưa có kết quả, nhờ người quản lý kiểm tra lịch sử thực thi trước khi thử lại.
 
 ### Theo dõi trên máy Windows
 

@@ -1,6 +1,6 @@
 # Bot thông báo Zalo
 
-Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets hoặc từ ứng dụng Windows. Trên Sheet, để trống **AD** để gửi ngay hoặc nhập ngày giờ Việt Nam dạng `dd/MM/yyyy HH:mm` để hẹn. Tích **AB – ĐĂNG BÀI** và xem kết quả ở **AC**. Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch.
+Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets hoặc từ ứng dụng Windows. Trên Sheet, để trống **AI** để gửi ngay hoặc nhập ngày giờ Việt Nam dạng `dd/MM/yyyy HH:mm` để hẹn. Tích **AG – ĐĂNG BÀI** và xem kết quả ở **AH**. Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch.
 
 Mở **Tổng quan** để xem biểu đồ, số lượt gửi thật, lỗi và tình trạng kết nối. Bấm vào số liệu để mở danh sách tương ứng. [Hướng dẫn đọc nhật ký và kiểm tra kết nối](docs/huong-dan-su-dung.md#theo-dõi-trên-máy-windows).
 

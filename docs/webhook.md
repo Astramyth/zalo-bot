@@ -2,13 +2,13 @@
 
 [Trang chủ](../README.md) · [Hướng dẫn sử dụng](huong-dan-su-dung.md) · [Kiểm thử](kiem-thu.md)
 
-Mỗi máy nhận bài từ các tab đã chọn và gửi vào một nhóm tại một thời điểm. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AC giữ kết quả kể cả khi chuyển trang.
+Mỗi máy nhận bài từ các tab đã chọn và gửi vào một nhóm tại một thời điểm. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AH giữ kết quả kể cả khi chuyển trang.
 
 ## Nâng cấp để hẹn giờ
 
-Cập nhật ứng dụng, sao chép lại `Code.gs` từ trang **Kết nối** và giữ nguyên Script Properties. Với bảng đã có AB–AC, chạy `setupSchedules` một lần. Với bảng mới, `setup` đã bao gồm bước này. Hàm tạo cột AD, chèn cột mới nếu AD đã có dữ liệu và cài một trigger theo thời gian `processSchedules` cho toàn dự án. Không tạo thêm trigger cho từng dòng.
+Với bảng đang dùng AB–AD để đăng bài, chờ hết lịch và lệnh đang xử lý. Cập nhật EXE, `Code.gs` và các bản `ZaloPicker.gs`, giữ nguyên danh sách tab và Script Properties. Chạy `setupPostFields` một lần để chèn 5 cột trước nút đăng. Hàm giữ các ghi chú, lịch và ô tích trong AG–AI. Chạy lại sẽ bỏ qua tab đã nâng cấp. Bảng mới dùng `setup` để thiết lập cả cột và trigger.
 
-AD dùng văn bản dạng `dd/MM/yyyy HH:mm` theo UTC+7. Bot lưu giờ, mã căn, tab, nhóm và chế độ vào `webhook.sqlite3`. Khi có lịch, Apps Script hỏi máy bot mỗi phút. Các nút đổi giờ và hủy trên máy được đồng bộ trong lượt kiểm tra tiếp theo. Bot không tự gửi bù nếu khởi động sau giờ hẹn hoặc chưa nhận được lượt kiểm tra trong 2 phút từ giờ hẹn. Các lịch cùng đợt đã được tiếp nhận đúng giờ tiếp tục xếp hàng. Giữ nguyên ghi chú ở AC để đối chiếu lịch khi sắp xếp bảng.
+AI dùng văn bản dạng `dd/MM/yyyy HH:mm` theo UTC+7. Bot lưu giờ, mã căn, tab, nhóm và chế độ vào `webhook.sqlite3`. Khi có lịch, Apps Script hỏi máy bot mỗi phút. Các nút đổi giờ và hủy trên máy được đồng bộ trong lượt kiểm tra tiếp theo. Bot không tự gửi bù nếu khởi động sau giờ hẹn hoặc chưa nhận được lượt kiểm tra trong 2 phút từ giờ hẹn. Các lịch cùng đợt đã được tiếp nhận đúng giờ tiếp tục xếp hàng. Giữ nguyên ghi chú ở AH để đối chiếu lịch khi sắp xếp bảng.
 
 Nếu đổi nhóm nhận hoặc chế độ, các lịch cũ không được chuyển sang nhóm hoặc chế độ mới. Hủy các lịch đang chờ trước khi đổi. Khi gỡ tích hợp, xóa cả trigger theo giờ và các trigger chỉnh sửa.
 
@@ -18,26 +18,26 @@ Mỗi file Google Sheets dùng một bản [ZaloPicker.gs](../apps-script/ZaloPi
 
 Lưu và tải lại bảng. Chọn một dòng căn, mở **Hẹn giờ Zalo → Chọn ngày và giờ đăng**. Nếu thêm vào dự án đang chạy trigger, kiểm tra quyền của tài khoản cài trigger rồi chạy `testWebhook`. Tránh cấp quyền ngoài phạm vi cần thiết. [Google hướng dẫn về hộp thoại](https://developers.google.com/apps-script/guides/dialogs) và [quyền thực thi](https://developers.google.com/apps-script/guides/services/authorization).
 
-Popup chỉ ghi văn bản vào AD. [Chỉnh sửa bằng script không kích hoạt onEdit](https://developers.google.com/apps-script/guides/triggers). Người đăng tích AB bằng tay để xác nhận lịch.
+Popup chỉ ghi văn bản vào AI. [Chỉnh sửa bằng script không kích hoạt onEdit](https://developers.google.com/apps-script/guides/triggers). Người đăng tích AG bằng tay để xác nhận lịch.
 
-### Mở lịch bằng ô vuông ở AD
+### Mở lịch bằng ô vuông ở AI
 
-Trong dự án xử lý `postOnEdit`, thêm cả `ZaloPicker.gs` với danh sách gid của tất cả tab được phép mở lịch. Dùng `Code.gs` có hàm `setupZaloButtons`. Sau khi đã cài AB–AD, chạy `setupZaloButtons` một lần. Chạy lại khi bổ sung nhiều dòng mới. Không cần cài thêm trigger chỉnh sửa. Giữ menu từng file để dùng dự phòng.
+Trong dự án xử lý `postOnEdit`, thêm cả `ZaloPicker.gs` với danh sách gid của tất cả tab được phép mở lịch. Dùng `Code.gs` có hàm `setupZaloButtons`. Sau khi đã cài AG–AI, chạy `setupZaloButtons` một lần. Chạy lại khi bổ sung nhiều dòng mới. Không cần cài thêm trigger chỉnh sửa. Giữ menu từng file để dùng dự phòng.
 
-Nút AD dùng quy tắc checkbox tùy chỉnh có giá trị tích là `CHỌN GIỜ`, giá trị bỏ tích là ô trống. Trigger hiện có nhận thao tác này, xóa dấu tích và mở lịch cho đúng dòng. Khi chọn xong, giờ thay cho nút. Khi người dùng xóa giờ hoặc bot gửi thành công, nút hiện lại. Hàm cài chỉ bổ sung quy tắc cho ô AD trống trên dòng có mã căn, bỏ qua công thức và quy tắc đang có.
+Nút AI dùng quy tắc checkbox tùy chỉnh có giá trị tích là `CHỌN GIỜ`, giá trị bỏ tích là ô trống. Trigger hiện có nhận thao tác này, xóa dấu tích và mở lịch cho đúng dòng. Khi chọn xong, giờ thay cho nút. Khi người dùng xóa giờ hoặc bot gửi thành công, nút hiện lại. Hàm cài chỉ bổ sung quy tắc cho ô AI trống trên dòng có mã căn, bỏ qua công thức và quy tắc đang có.
 
 ## Khi nào bot nhận được yêu cầu?
 
-Hàm `postOnEdit` chỉ xử lý một ô trên tab đã cấu hình khi các tiêu đề AB–AD vẫn đúng. Tích **AB dưới hàng tiêu đề** để đăng ngay nếu AD trống, hoặc đặt lịch nếu AD có giờ trong tương lai. Sửa AD khi đang hẹn để đổi giờ. Bỏ tích AB hoặc xóa giờ đang hẹn sẽ hủy lịch. Sửa giá, tích trên tab khác hoặc dán một vùng nhiều ô đều không tạo lệnh đăng.
+Hàm `postOnEdit` chỉ xử lý một ô trên tab đã cấu hình khi các tiêu đề AG–AI vẫn đúng. Tích **AG dưới hàng tiêu đề** để đăng ngay nếu AI trống, hoặc đặt lịch nếu AI có giờ trong tương lai. Sửa AI khi đang hẹn để đổi giờ. Bỏ tích AG hoặc xóa giờ đang hẹn sẽ hủy lịch. Sửa giá, tích trên tab khác hoặc dán một vùng nhiều ô đều không tạo lệnh đăng.
 
 | Mẫu giỏ | Tiêu đề | Ô đăng đầu tiên | Diện tích | Giá trước VAT | Hình căn | Giỏ |
 |---|---|---|---|---|---|---|
-| HVB độc quyền và GHC | 4 | AB5 | J, K | M | W | X |
-| VHGP GHC CĐT | 8 | AB9 | H | J | X | V |
-| VHGP Shop CĐT | 9 | AB10 | H | J | V | U |
-| VHGP Shop ĐQ | 9 | AB10 | H | J | T | S |
+| HVB độc quyền và GHC | 4 | AG5 | J, K | M | W | X |
+| VHGP GHC CĐT | 8 | AG9 | H, I | J | X | V |
+| VHGP Shop CĐT | 9 | AG10 | H, I | J | V | U |
+| VHGP Shop ĐQ | 9 | AG10 | H, I | J | T | S |
 
-Apps Script đọc theo tên cột, kể cả cột ẩn. Cột **Chương trình ưu đãi** (L ở HVB) là tùy chọn. Khi nâng cấp, cập nhật cả ứng dụng Windows và mã Apps Script, giữ nguyên ID file, gid, các thuộc tính và trigger đã có. Nếu tab mới có AB–AC, chạy `setupSchedules` để thêm AD.
+Apps Script đọc tên cột của giỏ hàng, kể cả cột ẩn. AB–AF lần lượt là Tiêu đề, CSBH, Ưu đãi, Mô tả và Liên hệ. Năm trường này đều tùy chọn và được kiểm tra lại trước khi gửi. Cột AD là nguồn ưu đãi duy nhất cho bài từ webhook.
 
 ```mermaid
 sequenceDiagram
@@ -46,9 +46,9 @@ sequenceDiagram
     participant A as Apps Script
     participant B as Bot trên PC
     participant Z as Nhóm Zalo
-    E->>S: Tích một ô AB
+    E->>S: Tích một ô AG
     S->>A: postOnEdit
-    A->>S: Đọc dòng, ghi trạng thái vào AC
+    A->>S: Đọc dòng, ghi trạng thái vào AH
     A->>B: POST_UNIT qua Cloudflare Tunnel
     alt Chạy thử
         B-->>A: TESTED sau khi soạn nội dung
@@ -64,7 +64,7 @@ sequenceDiagram
             B-->>A: SENT hoặc REVIEW
         end
     end
-    A->>S: Ghi kết quả vào AC và bỏ tích AB
+    A->>S: Ghi kết quả vào AH và bỏ tích AG
 ```
 
 Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu cầu để hỏi trạng thái trong lúc chờ, kể cả khi chạy thử. Nếu dòng đã chuyển sang mã khác, script dừng ghi kết quả lên dòng đó. Không cần mở cổng trên router hay triển khai Apps Script thành Web App.
@@ -82,7 +82,7 @@ Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu c�
 
 ## 2. Cài Apps Script một lần
 
-1. Mở [dự án riêng tại Apps Script](https://script.google.com/home/projects/create) bằng tài khoản có quyền sửa bản sao. Không chia sẻ quyền sửa dự án script. Người đăng cần quyền sửa AB và quyền sửa AD nếu muốn hẹn giờ. Tránh đặt khóa trong bảng tính hoặc dự án gắn với bảng tính có nhiều người cùng chỉnh sửa.
+1. Mở [dự án riêng tại Apps Script](https://script.google.com/home/projects/create) bằng tài khoản có quyền sửa bản sao. Không chia sẻ quyền sửa dự án script. Người đăng cần quyền sửa AG và quyền sửa AI nếu muốn hẹn giờ. Tránh đặt khóa trong bảng tính hoặc dự án gắn với bảng tính có nhiều người cùng chỉnh sửa.
 2. Bấm **Sao chép Apps Script** ở bot. Dán vào `Code.gs` của dự án và lưu. Kiểm tra `FILE_ID`, `TAB_ID` của tab đầu tiên và các cặp `["ID file", "gid"]` trong `OTHER_TABS` của [tệp mẫu](../apps-script/Code.gs).
 3. Trong **Editor → Services → +**, thêm **Google Sheets API** với tên `Sheets`. Bước này cho phép [đọc thẻ Drive trong cột Hình căn](https://developers.google.com/workspace/sheets/api/guides/chips). Với dự án Google Cloud tự chọn, [bật thêm Sheets API trong Cloud Console](https://developers.google.com/apps-script/guides/services/advanced).
 4. Vào **Project Settings → Script Properties → Add script property** và điền theo bảng sau. [Hướng dẫn của Google](https://developers.google.com/apps-script/guides/properties).
@@ -94,8 +94,8 @@ Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu c�
 | `SEND_LIVE` | Bỏ trống hoặc bỏ hẳn thuộc tính này khi thử. |
 
 5. Quay lại **Editor**, chọn `testWebhook` rồi **Run**. Kiểm tra tài khoản và các quyền Google yêu cầu. Nhật ký cần có **Kết nối OK · Chạy thử** và đúng tên tab.
-6. Chọn `setup` rồi **Run** một lần. Hàm chỉ cài khi hàng tiêu đề đúng cấu trúc và cột AB, AC từ hàng này trở xuống trống hoặc đã có đúng tiêu đề do bot tạo. Lần đầu cài trên vùng trống, hàm hiện AB và AC, tạo checkbox bên dưới tiêu đề, đặt trạng thái ở AC và cài [trình kích hoạt chỉnh sửa](https://developers.google.com/apps-script/guides/triggers/installable) dưới tài khoản cài đặt. Không cần Deploy Web App. Không chạy thủ công `postOnEdit`.
-7. Trên bản sao, đối chiếu mã căn ở C và tích **AB** cùng dòng khi đã đủ dữ liệu. Chờ AC hiện **Thử OK · chưa tải ảnh, chưa gửi Zalo** và AB tự bỏ tick. Mở **Kết nối** để xem nội dung đã soạn. Dòng thiếu link ảnh sẽ báo lỗi ở AC.
+6. Chọn `setup` rồi **Run** một lần. Hàm chỉ cài khi hàng tiêu đề đúng cấu trúc và cột AG, AH từ hàng này trở xuống trống hoặc đã có đúng tiêu đề do bot tạo. Lần đầu cài trên vùng trống, hàm hiện AG và AH, tạo checkbox bên dưới tiêu đề, đặt trạng thái ở AH và cài [trình kích hoạt chỉnh sửa](https://developers.google.com/apps-script/guides/triggers/installable) dưới tài khoản cài đặt. Không cần Deploy Web App. Không chạy thủ công `postOnEdit`.
+7. Trên bản sao, đối chiếu mã căn ở C và tích **AG** cùng dòng khi đã đủ dữ liệu. Chờ AH hiện **Thử OK · chưa tải ảnh, chưa gửi Zalo** và AG tự bỏ tick. Mở **Kết nối** để xem nội dung đã soạn. Dòng thiếu link ảnh sẽ báo lỗi ở AH.
 
 Luồng thử kiểm tra mã, phân khu, diện tích, giá, trạng thái và định dạng link Drive. Bot không đăng nhập Google để tải ảnh. Khi gửi thật, ảnh Drive cần cho phép bot tải bằng link. Không cần công khai bản giỏ hàng. Chỉ nội dung dùng để soạn tin của dòng được tick, thông tin định danh và liên kết ảnh đi qua tunnel. Google cấp quyền đọc bảng tính cho tài khoản cài trigger.
 

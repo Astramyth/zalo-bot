@@ -114,7 +114,7 @@ def report_from_row(row):
                       stock_status=field("stock"), building_area=field("building").replace(".", ","),
                       net_area=field("net").replace(".", ","), promotion=promotion_text(field("promotion")),
                       title=field("title"), policy=field("policy"), description=field("description"),
-                      contact=field("contact"))
+                      contact=field("contact"), loan_photos=not tim and field("loans") == "yes")
 
 
 class Webhook:

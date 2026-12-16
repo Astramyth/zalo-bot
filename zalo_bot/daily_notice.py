@@ -45,6 +45,7 @@ class ShopNotice:
     policy: str = ""
     description: str = ""
     contact: str = ""
+    loan_photos: bool = False
 
     @property
     def message(self):
@@ -221,7 +222,9 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
                       building_area=building_area.replace(".", ","), net_area=net_area.replace(".", ","),
                       promotion=promotion_text(field("offer" if "offer" in indexes else "promotion")),
                       title=field("title"), policy=field("policy"), description=field("description"),
-                      contact=field("contact"))
+                      contact=field("contact"),
+                      loan_photos=area_label == "Diện tích đất" and
+                      any(h.casefold().startswith("vay htls") for h in headers) and "title" in indexes)
 
 
 def assess_notice_units(sheet, headers, indexes, rows):

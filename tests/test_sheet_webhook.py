@@ -281,7 +281,7 @@ for (const [header, stock, photo] of [[8,22,24],[9,21,22],[9,19,20]]) {
   const read = ()=>snapshot_(sheet,header+1);
   assert.deepEqual(read(),{unit:'BE501.S04',project:'Beverly',areaType:'tim',kind:'Shop',area:'117.2',
     building:'',net:'109.4',title:'',policy:'',description:'',contact:'',price:'31752133033',photo:'https://drive.google.com/drive/folders/example',
-    stock:'',blocked:'no',promotion:''});
+    stock:'',blocked:'no',promotion:'',loans:'no'});
   colors[2]='#ffffff';
   assert.equal(read().stock,'Check Admin');
   colors[stock-1]='#ff0000';
@@ -329,7 +329,7 @@ const cell = {getColumn:()=>33, getRow:()=>5, getNumRows:()=>1, getNumColumns:()
  createTextFinder:()=>({matchEntireCell:()=>({findAll:()=>[1]})}),
  isChecked:()=>checked, uncheck:()=>{checked=false}, getSheet:()=>sheet,
  setValue(v){status=v;return this}, getNote:()=>note, setNote(v){note=v;return this}, clearNote(){note=''}};
-const sheet = {getMaxColumns:()=>35, getSheetId:()=>456, getParent:()=>({getId:()=>'other'}), getName:()=>'GHC',
+const sheet = {getMaxColumns:()=>35, getSheetId:()=>456, getParent:()=>({getId:()=>'other',getName:()=>'Copy of VHHVB_Giỏ hàng'}), getName:()=>'GHC',
  getRange:(r,c)=>r==='A1:AA10'?{getDisplayValues:()=>headers}:r===4&&c===28?{getDisplayValues:()=>[POST_FIELDS]}:r===4&&c===33?{getDisplayValues:()=>[[...TITLE,WHEN_TITLE]]}
  :c===WHEN?{isBlank:()=>true}:cell};
 const UrlFetchApp = {fetch:(url,p)=>{
@@ -352,6 +352,7 @@ console.log(JSON.stringify(wire));
         self.hook.sources += (("other", "456"),)
         self.assertEqual(json.loads(wire["payload"])["spreadsheetId"], "other")
         self.assertEqual(json.loads(wire["payload"])["gid"], "456")
+        self.assertTrue(report_from_row(json.loads(wire["payload"])["row"]).loan_photos)
         self.job = json.loads(wire["payload"])["requestId"]
         self.assertEqual(self.send(wire["payload"].encode(), wire["headers"]["X-Bot-Signature"])[0], 202)
         self.executor.submit(lambda: None).result(timeout=5)

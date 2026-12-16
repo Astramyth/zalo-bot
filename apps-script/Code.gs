@@ -253,6 +253,7 @@ function snapshot_(sheet, index, layout = layout_(sheet)) {
   return {unit, project: text(1), kind: text(layout.kind), area: text(layout.area), areaType: layout.areaType,
     building: text(layout.building), net: text(layout.net), price: text(layout.price),
     title, policy, promotion, description, contact, photo, stock,
+    loans: layout.areaType === 'land' && /VHHVB/i.test(sheet.getParent().getName()) ? 'yes' : 'no',
     blocked: blocked ? 'yes' : 'no'};
 }
 

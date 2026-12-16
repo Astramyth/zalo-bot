@@ -576,6 +576,19 @@ class DailyNoticeTest(unittest.TestCase):
                 photo.unlink()
             base.rmdir()
 
+    def test_loan_folder_follows_unit_photo_without_archived_or_duplicate_images(self):
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), area_label="Diện tích đất", loan_photos=True,
+                         photo_link=DriveItem("folder", "root"))
+        root = [("hình căn.png", DriveItem("file", "main")), ("tt sớm.jpg", DriveItem("file", "tt")),
+                ("cũ", DriveItem("folder", "archive")), ("vay 70%", DriveItem("folder", "loans"))]
+        loans = [("24t.jpg", DriveItem("file", "24")), ("18t.jpg", DriveItem("file", "18")),
+                 ("18t.jpg", DriveItem("file", "18")), ("note.pdf", DriveItem("file", "skip"))]
+        for all_photos, expected in [(False, ("main", "18", "24")), (True, ("main", "tt", "18", "24"))]:
+            with patch("zalo_bot.integrations.project_photos.folder_entries",
+                       side_effect=lambda f: {"root": root, "loans": loans}[f.identifier]), patch(
+                    "zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier):
+                self.assertEqual(fetch_project_photos(report, ".", all_photos), expected)
+
     def test_rejects_missing_and_mislabeled_photo(self):
         with self.assertRaisesRegex(ValueError, "Chọn ảnh"):
             validate_photo(None)

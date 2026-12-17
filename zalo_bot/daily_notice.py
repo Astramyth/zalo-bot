@@ -280,7 +280,7 @@ def main():
     parser.add_argument("--source-url", help="URL nguồn dữ liệu công khai thay cho nguồn chọn sẵn.")
     parser.add_argument("--unit", default=TEST_UNIT, help=f"Mã căn cần đọc. Mặc định {TEST_UNIT}.")
     parser.add_argument("--photo", action="append", help="Ảnh trên máy thay cho ảnh Drive. Có thể truyền nhiều lần.")
-    parser.add_argument("--all-photos", action="store_true", help="Gửi tất cả ảnh trong thư mục Drive của căn.")
+    parser.add_argument("--all-photos", action="store_true", help="Lấy tất cả ảnh Drive cho nguồn ngoài VHGP và VHHVB.")
     parser.add_argument("--description", default="", help="Mô tả ngắn thay cho ô Mô tả trên bảng.")
     parser.add_argument("--view", default="", help="Thông tin View của căn, nếu đã xác nhận.")
     args = parser.parse_args()

@@ -396,6 +396,22 @@ class DailyNoticeTest(unittest.TestCase):
         items.filter.assert_called_once_with(has=titles.get_by_text.return_value)
         rows.click.assert_not_called()
 
+    def test_main_photo_confirmed_before_four_slips_in_one_album(self):
+        page, expect = MagicMock(), MagicMock()
+        template = format_notice(parse_shop(shop_sheet(), "BE601.S03"))
+        files = ("01-main.png", "02-chuan.jpg", "03-som.jpg", "04-18t.jpg", "05-lscd.jpg")
+        with patch("zalo_bot.integrations.zalo_web.compose_notice"):
+            send_notice(page, "Test", "BE601.S03", template, files, expect)
+        chooser = page.expect_file_chooser.return_value.__enter__.return_value
+        self.assertEqual(chooser.value.set_files.call_args_list,
+                         [call(files[0], timeout=10000), call(list(files[1:]), timeout=10000)])
+        self.assertEqual([c.kwargs["arg"]["expected"] for c in page.wait_for_function.call_args_list], [1, 4])
+        page.reset_mock()
+        page.wait_for_function.side_effect = TimeoutError()
+        with patch("zalo_bot.integrations.zalo_web.compose_notice"), self.assertRaisesRegex(RuntimeError, "0/5 ảnh"):
+            send_notice(page, "Test", "BE601.S03", template, files, expect)
+        chooser.value.set_files.assert_called_once_with(files[0], timeout=10000)
+
     def test_sends_main_photo_then_one_album_and_reports_partial_failure(self):
         template = format_notice(parse_shop(shop_sheet(), "BE601.S03"))
         files = ("main.jpg", "payment-a.jpg", "payment-b.png")
@@ -550,7 +566,7 @@ class DailyNoticeTest(unittest.TestCase):
     def test_all_mode_downloads_direct_images_once_main_first(self):
         base = Path(__file__).resolve().parent / f".test-photos-{uuid4().hex}"
         base.mkdir()
-        report = replace(parse_shop(shop_sheet(), "BE601.S03"), photo_link=DriveItem("folder", "unit"))
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), loan_photos=False, photo_link=DriveItem("folder", "unit"))
         listing = (
             '<a href="https://drive.google.com/file/d/payment/view">TT Chuẩn.jpg</a>'
             '<a href="https://drive.google.com/file/d/photo/view">Hình Căn.png</a>'
@@ -576,7 +592,7 @@ class DailyNoticeTest(unittest.TestCase):
                 photo.unlink()
             base.rmdir()
 
-    def test_vhgp_includes_root_and_folder_loans_even_in_beverly_fallback(self):
+    def test_vhgp_four_slips_even_in_beverly_fallback(self):
         report = replace(parse_shop(shop_sheet(), "BE601.S03"), photo_link=DriveItem("folder", "empty"))
         folders = {
             "empty": [],
@@ -593,29 +609,49 @@ class DailyNoticeTest(unittest.TestCase):
                   return_value=DriveItem("folder", "unit")) as fallback,
             patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier),
         ):
-            loans = ("fixed", "18", "20", "30", "36")
             for source in ("empty", "unit"):
                 current = replace(report, photo_link=DriveItem("folder", source))
-                self.assertEqual(fetch_project_photos(current, "."), ("main", *loans))
-                self.assertEqual(fetch_project_photos(current, ".", True), ("main", "normal", "early", *loans))
+                for all_photos in (False, True):
+                    self.assertEqual(fetch_project_photos(current, ".", all_photos), ("main", "normal", "early", "18", "fixed"))
             folders["loan"] = []
             fallback.reset_mock()
-            with self.assertRaisesRegex(ValueError, "Không đọc được ảnh vay"):
-                fetch_project_photos(current, ".")
+            self.assertEqual(fetch_project_photos(current, "."), ("main", "normal", "early", "fixed"))
             fallback.assert_not_called()
 
-    def test_loan_folder_follows_unit_photo_without_archived_or_duplicate_images(self):
-        report = replace(parse_shop(shop_sheet(), "BE601.S03"), area_label="Diện tích đất", loan_photos=True,
+    def test_vhhvb_fixed_loan_is_in_subfolder_and_archived_images_are_excluded(self):
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), unit="VK4-83", area_label="Diện tích đất", loan_photos=True,
                          photo_link=DriveItem("folder", "root"))
-        root = [("hình căn.png", DriveItem("file", "main")), ("tt sớm.jpg", DriveItem("file", "tt")),
-                ("cũ", DriveItem("folder", "archive")), ("vay 70%", DriveItem("folder", "loans"))]
+        root = [("VK4-83.png", DriveItem("file", "main")), ("TT Sớm.jpg", DriveItem("file", "early")),
+                ("TT Chuẩn.JPG", DriveItem("file", "normal")),
+                ("cũ", DriveItem("folder", "archive")), ("VAY 70%", DriveItem("folder", "loans"))]
         loans = [("24t.jpg", DriveItem("file", "24")), ("18t.jpg", DriveItem("file", "18")),
+                 ("Vay 70% - LSCD.jpg", DriveItem("file", "fixed")), ("18T_Cũ.jpg", DriveItem("file", "old")),
                  ("18t.jpg", DriveItem("file", "18")), ("note.pdf", DriveItem("file", "skip"))]
-        for all_photos, expected in [(False, ("main", "18", "24")), (True, ("main", "tt", "18", "24"))]:
+        for all_photos in (False, True):
             with patch("zalo_bot.integrations.project_photos.folder_entries",
                        side_effect=lambda f: {"root": root, "loans": loans}[f.identifier]), patch(
                     "zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier):
-                self.assertEqual(fetch_project_photos(report, ".", all_photos), expected)
+                self.assertEqual(fetch_project_photos(report, ".", all_photos), ("main", "normal", "early", "18", "fixed"))
+
+    def test_main_photo_required_even_when_slips_exist_and_no_guessing_duplicates(self):
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), photo_link=DriveItem("folder", "root"))
+        root = [("hình căn.jpg", DriveItem("file", "main")), ("TT Giãn.jpg", DriveItem("file", "stretch")),
+                ("Vay 80%_15T.jpg", DriveItem("file", "15")), ("Vay 80%_51T.jpg", DriveItem("file", "51"))]
+        with (patch("zalo_bot.integrations.project_photos.folder_entries", return_value=root),
+              patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier)):
+            self.assertEqual(fetch_project_photos(report, ".", True), ("main",))
+            root.append(("TT Chuẩn.jpg", DriveItem("file", "normal")))
+            self.assertEqual(fetch_project_photos(report, "."), ("main", "normal"))
+            main = root.pop(0)
+            with self.assertRaisesRegex(ValueError, "Hình Căn"):
+                fetch_project_photos(report, ".")
+            root.extend([main, ("BE601.S03.jpg", DriveItem("file", "second-main"))])
+            with self.assertRaisesRegex(ValueError, "Hình Căn"):
+                fetch_project_photos(report, ".")
+            root.pop()
+            root.append(("TT Chuẩn.png", DriveItem("file", "another")))
+            with self.assertRaisesRegex(ValueError, "Trùng phiếu TT Chuẩn"):
+                fetch_project_photos(report, ".")
 
     def test_rejects_missing_and_mislabeled_photo(self):
         with self.assertRaisesRegex(ValueError, "Chọn ảnh"):

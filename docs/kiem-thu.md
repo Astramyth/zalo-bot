@@ -17,17 +17,18 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 
 ### Kiểm tra ưu đãi và các mẫu giỏ hàng
 
-1. Dùng **Quét nguồn** trên bản sao HVB. Thử một căn để trống AB–AF và một căn có đủ năm trường. Kiểm tra tiêu đề, CSBH, ưu đãi từ AD, mô tả và liên hệ. Đối chiếu giá theo tỷ, ba số thập phân. Với VK4-83 kiểm tra ảnh chính và 5 ảnh vay, không lấy thư mục CŨ.
+1. Dùng **Quét nguồn** trên bản sao HVB. Thử một căn để trống AB–AF và một căn có đủ năm trường. Kiểm tra tiêu đề, CSBH, ưu đãi từ AD, mô tả và liên hệ. Đối chiếu giá theo tỷ, ba số thập phân. Với VK4-83 kiểm tra VK4-83.png đứng đầu, sau đó là TT Chuẩn, TT Sớm, 18T và Vay 70% - LSCD. Hai phiếu cuối nằm trong VAY 70%. Bỏ qua thư mục CŨ.
 2. Kiểm tra GHC với một căn Bạch Vân. Đối chiếu mã căn, diện tích đất và diện tích xây dựng. Nếu thiếu link Drive, ứng dụng vẫn xem được nội dung, còn webhook phải báo thiếu ảnh.
 3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, **DT TT**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
-4. Trên tab Shop CĐT của VHGP, đối chiếu **BE601.S11** với thư mục Drive. Mặc định phải có hình căn, TT Vay LSCĐ và các phiếu 18T, 24T, 30T, 36T trong Vay HTLS 70%. Bật **Tất cả ảnh từ Drive** để kiểm tra có thêm TT Chuẩn và TT Sớm. Thử **BE601.S03** để kiểm tra thư mục dự phòng Beverly khi link gốc trống.
+4. Trên tab Shop CĐT của VHGP, kiểm tra **BE601.S12** có hình căn đầu tiên, tiếp đến là TT Chuẩn, TT Sớm, 18T và TT Vay LSCĐ. Thử **BE601.S03** để kiểm tra thư mục dự phòng Beverly khi link gốc trống.
+5. Trên GHC CĐT của VHGP, kiểm tra **OS221.07** có hình căn và TT Chuẩn, còn **S6.0517.12** chỉ có hình căn khi thư mục vẫn giữ các tệp mẫu.
 
 ### Kiểm tra checkbox trên bản sao HVB
 
 1. Làm theo [cấu hình webhook](webhook.md) ở chế độ thử. Chạy `testWebhook` và kiểm tra tên tab trong nhật ký. Dùng Node.js khi chạy bộ test ở trên để kiểm tra cả hàm `postOnEdit` mô phỏng.
 2. Chọn một dòng có mã duy nhất và đủ dữ liệu. Tích một ô AG, chờ AH hiện **Thử OK** và AG tự bỏ tích. Đối chiếu tin nháp trong cửa sổ Webhook. Nhóm phải không có tin mới.
 3. Nếu dùng tên miền cố định, mở lại bot, bỏ chọn Quick Tunnel và bật webhook ở chế độ thử. Chạy lại `testWebhook` với cùng URL. Nhật ký phải hiện **Kết nối OK · Chạy thử**.
-4. Nếu cần kiểm tra gửi thật, làm theo [bước chuyển chế độ](webhook.md#3-khi-muốn-thử-gửi-thật-vào-nhóm-kiểm-thử) rồi tích đúng một lần. Kiểm tra AH báo **Đã gửi chữ và ảnh** và nhóm có đúng một bài với đủ ảnh. Trả cả hai phía về chạy thử khi kết thúc.
+4. Nếu cần kiểm tra gửi thật, làm theo [bước chuyển chế độ](webhook.md#3-khi-muốn-thử-gửi-thật-vào-nhóm-kiểm-thử) rồi tích đúng một lần. Kiểm tra số ảnh báo ở AH và nhóm có đúng một bài với đủ ảnh. Trả cả hai phía về chạy thử khi kết thúc.
 
 ## 2. Kiểm tra giao diện và xem trước nội dung
 
@@ -65,9 +66,9 @@ Chạy sau khi đã đối chiếu nội dung ở bước 2. Tool tự xác nh�
 .\.venv\Scripts\python.exe -m zalo_bot.daily_notice --send --unit BE601.S03 --group 'TEST BOT'
 ```
 
-Tool tự lấy ảnh chính từ Drive. Có thể truyền `--photo` cùng đường dẫn ảnh, lặp lại cờ này nếu chọn nhiều tệp trên máy. **Đạt khi** PowerShell hiện `Đã gửi tin chữ và 1 ảnh của căn BE601.S03 vào nhóm “TEST BOT”.` Mở nhóm trong Zalo, kiểm tra tiêu đề đậm với tên dự án màu xanh, mã căn màu đỏ, thông tin khớp bản xem trước và ảnh nằm ngay sau phần chữ.
+Bot tự chọn các phiếu từ Drive. Có thể truyền `--photo` cùng đường dẫn ảnh, lặp lại cờ này nếu chọn nhiều tệp trên máy. Mở nhóm trong Zalo, kiểm tra tiêu đề đậm với tên dự án màu xanh, mã căn màu đỏ, thông tin khớp bản xem trước và ảnh nằm ngay sau phần chữ.
 
-Để thử nhiều ảnh, dùng `.\.venv\Scripts\python.exe -m zalo_bot.daily_notice --send --unit BE501.S01 --group 'TEST BOT' --all-photos` hoặc bật **Tất cả ảnh từ Drive** trong GUI. Kiểm tra ảnh chính hiện riêng và các ảnh phụ hiện cùng một cụm nếu có từ hai ảnh phụ trở lên. Đối chiếu tổng số ảnh với log.
+Đối chiếu tổng số ảnh với nhật ký. Khi đủ bộ, hình căn phải hiện riêng trước album 4 phiếu. Cờ `--all-photos` chỉ áp dụng cho nguồn ngoài VHGP và VHHVB.
 
 ## 5. Kiểm tra gửi lại thủ công (tùy chọn)
 

@@ -112,7 +112,7 @@ Luồng thử kiểm tra mã, phân khu, diện tích, giá, trạng thái và �
 
 Nếu đã thiết lập tunnel cố định, phiên Zalo, danh sách tab và Apps Script, có thể mở ứng dụng với tham số `--live-group "TEST BOT"`. Tùy chọn này **bật gửi thật ngay** cho toàn bộ danh sách đã lưu, không mở Quick Tunnel và không hỏi lại tên nhóm. Mở ứng dụng bình thường để tự chọn chế độ trước khi bật.
 
-1. Dừng webhook, đăng nhập Zalo, nhập đúng tên nhóm thử ở màn hình chính và bấm **Kiểm tra nhóm**. Kiểm tra tùy chọn **Tất cả ảnh từ Drive**.
+1. Dừng webhook, đăng nhập Zalo, nhập đúng tên nhóm thử ở màn hình chính và bấm **Kiểm tra nhóm**. Đối chiếu nhóm nhận của từng giỏ. VHGP và VHHVB tự chọn tối đa 4 phiếu theo [hướng dẫn đăng bài](huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets).
 2. Trong **Kết nối** chọn **Gửi thật**, bật lại, kiểm tra tên nhóm trước khi xác nhận. Cập nhật `WEBHOOK_URL` nếu URL đổi.
 3. Trong Apps Script, chạy `enableTestBot` bằng tài khoản đã chạy `setup`. Hàm kiểm tra kết nối gửi thật trên từng tab và một trigger `postOnEdit` cho mỗi file, sau đó đặt `SEND_LIVE` thành `YES`. Nhật ký cần hiện **Kết nối OK · GỬI THẬT** và đúng tên các tab. Hàm không kiểm tra tên nhóm, nhóm nhận do máy bot quyết định. Từ đây mỗi lần editor tick là một lệnh gửi thật, không có hộp thoại xác nhận từng bài.
 4. Chỉ tick một ô mỗi lần. Khi tải ảnh xong, script kiểm tra lại dòng và checkbox. Nếu dữ liệu thay đổi, bot hủy trước khi gửi. Sau khi đã xác nhận gửi, bỏ tick không thu hồi được tin.

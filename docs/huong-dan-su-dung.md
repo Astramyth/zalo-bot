@@ -30,9 +30,16 @@ Bot lấy mã căn, loại căn, hai diện tích và giá trước VAT từ dò
 💵 Giá trước VAT: 9,320 tỷ
 ```
 
-**Ảnh căn và phiếu vay.** Với VHGP và VHHVB, bot mở thư mục ở cột **Hình căn PTG**, lấy hình căn trước, sau đó lấy các ảnh có chữ **Vay** trong tên và các ảnh trong thư mục con bắt đầu bằng **Vay**. Bot bỏ qua tệp và thư mục đánh dấu **Cũ** hoặc **Old**.
+**Hình căn và phiếu thanh toán của VHGP và VHHVB.** Bot gửi tin chữ, sau đó gửi riêng hình căn. Khi Zalo xác nhận hình căn đã gửi, bot gửi tiếp các phiếu có sẵn theo thứ tự dưới đây, gộp thành một album nếu có nhiều phiếu. Đủ bộ là **1 hình căn và 4 phiếu**. Quy tắc này áp dụng cho gửi ngay, hẹn giờ và ảnh tự tải trong **Soạn bài**.
 
-Ví dụ, căn VHGP có **TT Vay LSCĐ** và bốn phiếu trong **Vay HTLS 70%** sẽ có tổng cộng 6 ảnh, tính cả hình căn. Các kỳ hạn tùy theo từng căn. Chọn **Tất cả ảnh từ Drive** để lấy thêm **TT Chuẩn**, **TT Sớm** và các ảnh khác ở thư mục chính. Nếu ô chứa link trực tiếp đến một tệp ảnh, bot chỉ lấy tệp đó.
+| Thứ tự | VHGP | VHHVB |
+|---|---|---|
+| 1 | TT Chuẩn | TT Chuẩn |
+| 2 | TT Sớm | TT Sớm |
+| 3 | Vay HTLS 70% → 18T | VAY 70% → 18T |
+| 4 | TT Vay LSCĐ | VAY 70% → Vay 70% - LSCD |
+
+Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hình Căn.jpg** hoặc **VK4-83.png**. Nếu thiếu phiếu, bot bỏ qua loại đó. Nếu không có phiếu nào phù hợp, bot chỉ gửi hình căn sau tin chữ. Link trực tiếp đến một ảnh được coi là hình căn. Nếu thiếu hoặc trùng hình căn, trùng một loại phiếu hoặc tải ảnh thất bại, bot dừng trước khi gửi chữ.
 
 ### Hẹn giờ, đổi giờ và hủy
 
@@ -55,7 +62,8 @@ Ví dụ, căn VHGP có **TT Vay LSCĐ** và bốn phiếu trong **Vay HTLS 70%*
 | --- | --- |
 | Đang tiếp nhận… / Đang xử lý… / Đang gửi… | Chờ kết quả. Không tích lại hoặc sửa dòng. |
 | Thử OK · chưa tải ảnh, chưa gửi Zalo | Bot đã kiểm tra dữ liệu và soạn tin nháp. Người quản lý có thể xem nội dung trong **Kết nối**. |
-| Đã gửi chữ và ảnh | Hoàn tất. Đối chiếu tin và ảnh trong nhóm ở lần đầu sử dụng. |
+| Đã gửi chữ và 5 ảnh | Hoàn tất. Số ảnh gồm hình căn và các phiếu đã gửi. Đối chiếu tin và ảnh trong nhóm ở lần đầu sử dụng. |
+| Trùng phiếu / Không tải được phiếu | Kiểm tra đúng loại phiếu ghi trong thông báo. Chỉ giữ một bản hiện hành và kiểm tra quyền tải tệp. |
 | Mã căn trống hoặc trùng | Kiểm tra mã ở C có xuất hiện đúng một lần trong tab hay không. |
 | Căn đã bán hoặc đang book / Trạng thái giỏ không cho phép đăng | Dừng đăng và đối chiếu với người quản lý giỏ hàng. |
 | Thiếu link ảnh / Không tải được ảnh | Kiểm tra cột Hình căn trỏ đến đúng tệp hoặc thư mục Drive của căn. Nhờ người quản lý kiểm tra quyền tải ảnh. |
@@ -80,7 +88,7 @@ Thanh bên có năm trang, dùng phím **Ctrl+1** đến **Ctrl+5** theo thứ t
 Nếu đây là lần cài đầu tiên, xem [thiết lập Google Sheets và Cloudflare](webhook.md). Các bước dưới đây dành cho máy đã cài xong và dùng tên miền cố định.
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc `Mo GUI.bat` theo cách vẫn dùng trên máy đó. Chỉ chạy một bản. Chọn **Kiểm tra phiên**. Nếu cần, chọn **Đăng nhập QR**, dùng điện thoại quét mã trên Chrome rồi kiểm tra tên tài khoản.
-2. Mở **Soạn bài**, nhập tên nhóm chính xác và bấm **Kiểm tra nhóm**. Nếu có nhiều nhóm trùng tên, xử lý tên trùng trước khi tiếp tục. Chọn **Tất cả ảnh từ Drive** nếu muốn gửi cả ảnh phụ.
+2. Mở **Soạn bài**, nhập tên nhóm chính xác và bấm **Kiểm tra nhóm**. Nếu có nhiều nhóm trùng tên, xử lý tên trùng trước khi tiếp tục.
 3. Mở **Kết nối**. Đối chiếu đường dẫn tab. Nếu HVB và VHGP đăng vào hai nhóm khác nhau, chọn [**Mỗi giỏ một nhóm**](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ) và nhập tên nhóm cho từng file. Thiết lập này áp dụng cho cả gửi ngay và hẹn giờ từ Sheet. Bỏ chọn **Mở Cloudflare Quick Tunnel** khi dùng tên miền cố định. Kiểm tra dịch vụ Cloudflare Tunnel trên máy đang chạy.
 4. Chọn chế độ theo bảng dưới, bấm **Bật webhook**. Khi gửi thật, đọc kỹ tên nhóm trong hộp xác nhận. Nếu cần đổi nhóm, nguồn hoặc tùy chọn ảnh, chờ xử lý xong rồi dừng và bật lại webhook.
 5. Chạy `testWebhook` trong Apps Script để kiểm tra kết nối và chế độ. Hàm này không gửi bài. Khi đúng tên tab và chế độ, thông báo cho người đăng biết nhóm đang nhận bài.
@@ -100,5 +108,5 @@ Dùng khi cần xem trước hoặc chọn ảnh trên máy. **Nút Gửi thông
 2. Dán URL nguồn HTTPS mà bot có thể đọc hoặc chọn lại nguồn trong lịch sử, bấm **Quét nguồn**. Xem tab **Kiểm tra nguồn** nếu thiếu trường dữ liệu.
 3. Trong **Dự án**, chọn một dòng đọc được rồi bấm **Đọc căn đã chọn**. Nếu đã biết mã căn, nhập mã rồi bấm **Đọc dữ liệu**.
 4. Kiểm tra mã căn, giá, diện tích và tình trạng giỏ. Chỉ điền **View** khi đã xác minh. Trạng thái giỏ ở chế độ thủ công cần người gửi tự đối chiếu.
-5. Bấm **Xem trước ảnh** để kiểm tra ảnh căn và các phiếu vay. Dùng **Chọn ảnh khác** để chọn tệp trên máy hoặc **Tất cả ảnh từ Drive** để lấy thêm ảnh PNG, JPEG và WebP trong thư mục căn.
-6. Bấm **Gửi thông báo**, đọc lại tên nhóm và nội dung rồi chọn **Gửi** hoặc **Hủy**. Kiểm tra tin chữ, ảnh chính và các ảnh phụ trong nhóm. Nếu lỗi giữa chừng, đối chiếu phần đã nhận trước khi gửi bổ sung.
+5. Bấm **Xem trước ảnh** để kiểm tra hình căn đứng đầu và thứ tự các phiếu. Nếu dùng **Chọn ảnh khác** để thay bằng tệp trên máy, kiểm tra ảnh đầu tiên là hình căn. **Tất cả ảnh từ Drive** chỉ áp dụng cho nguồn ngoài VHGP và VHHVB.
+6. Bấm **Gửi thông báo**, đọc lại tên nhóm và nội dung rồi chọn **Gửi** hoặc **Hủy**. Kiểm tra tin chữ và số ảnh trong nhóm. Nếu lỗi giữa chừng, đối chiếu phần đã nhận trước khi gửi bổ sung.

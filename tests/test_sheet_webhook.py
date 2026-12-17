@@ -254,6 +254,26 @@ class WebhookTests(unittest.TestCase):
         self.assertIn("Loại căn: Shop", report.message)
         self.assertIn("99,2 m² thông thủy", report.message)
 
+    def test_vhhvb_webhook_includes_main_before_slips_in_photo_count(self):
+        self.hook.live = True
+        self.photos.return_value = ("VK4-83.png", "standard.jpg", "early.jpg", "18T.jpg", "fixed.jpg")
+        row = dict(ROW, loans="yes")
+        self.assertEqual(self.request(row=row)[0], 202)
+        self.wait_for("READY")
+        self.request("CONFIRM", row=row)
+        self.wait_for("SENT")
+        self.assertEqual(self.sender.call_args.kwargs["photos"], self.photos.return_value)
+        self.assertIn("5 ảnh", self.request("STATUS")[1]["detail"])
+
+    def test_payment_slip_error_prevents_text_and_photo_delivery(self):
+        from zalo_bot.integrations.project_photos import ProjectPhotoError
+        self.hook.live = True
+        self.photos.side_effect = ProjectPhotoError("Không tải được phiếu 18T.")
+        self.request(row=dict(ROW, loans="yes"))
+        self.wait_for("ERROR")
+        self.assertIn("18T", self.request("STATUS")[1]["detail"])
+        self.sender.assert_not_called()
+
     def test_vhgp_loan_photos_with_existing_and_new_scripts(self):
         tim = dict(ROW, areaType="tim", net="87", building="")
         for flag in ("no", "yes"):

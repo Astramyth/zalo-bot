@@ -11,6 +11,11 @@ from bs4 import BeautifulSoup
 
 PHOTO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
+SLIP_LABELS = ("TT Chuẩn", "TT Sớm", "18T", "Vay LSCĐ")
+
+
+class ProjectPhotoError(ValueError):
+    """A short, user-facing explanation safe to show in the Sheet."""
 
 
 @dataclass(frozen=True)
@@ -110,49 +115,58 @@ def archived(name):
 
 def photo_entries(listing):
     return [(name, item) for name, item in listing
-            if item.kind == "file" and Path(name).suffix in PHOTO_EXTENSIONS and not archived(name)]
+            if item.kind == "file" and Path(name).suffix.lower() in PHOTO_EXTENSIONS and not archived(name.casefold())]
 
 
-def select_photos(listing, unit, *, include_loans=False, main_only=False):
+def select_payment_slips(listing):
+    """VHGP keeps LSCĐ at the root, VHHVB inside VAY 70% beside 18T."""
+    matches = {label: {} for label in SLIP_LABELS}
+
+    def collect(entries, names):
+        for name, item in photo_entries(entries):
+            stem = normalize("NFC", Path(name).stem).casefold().replace("đ", "d")
+            key = re.sub(r"[\s_-]+", "", stem)
+            if key in names:
+                matches[names[key]][item.identifier] = item
+
+    collect(listing, {"ttchuẩn": "TT Chuẩn", "ttsớm": "TT Sớm", "ttvaylscd": "Vay LSCĐ"})
+    for name, child in listing:
+        if child.kind == "folder" and re.fullmatch(r"vay\s+(?:htls\s+)?70\s*%", name, re.I):
+            collect(folder_entries(child), {"18t": "18T", "vay70%lscd": "Vay LSCĐ", "ttvaylscd": "Vay LSCĐ"})
+
+    duplicates = [label for label, files in matches.items() if len(files) > 1]
+    if duplicates:
+        raise ProjectPhotoError("Trùng phiếu " + ", ".join(duplicates) + ". Kiểm tra thư mục Drive.")
+    slips = [(label, next(iter(files.values()))) for label, files in matches.items() if files]
+    if len({item.identifier for _, item in slips}) != len(slips):
+        raise ProjectPhotoError("Nhiều phiếu trỏ đến cùng một ảnh. Kiểm tra thư mục Drive.")
+    return slips
+
+
+def select_photos(listing, unit, *, main_only=False):
     entries = {item: name for name, item in photo_entries(listing)}
     main_names = {"hình căn", unit.casefold(), f"hình căn {unit.casefold()}"}
-    photos = sorted(((Path(name).stem not in main_names, name, item) for item, name in entries.items()),
+    photos = sorted(((Path(name).stem.casefold() not in main_names, name, item) for item, name in entries.items()),
                     key=lambda entry: (entry[0], entry[1], entry[2].identifier))
-    if (main_only or include_loans) and sum(not extra for extra, _, _ in photos) != 1:
-        raise ValueError("Drive không hiện đúng một tệp Hình Căn cho mã này.")
+    if main_only and sum(not extra for extra, _, _ in photos) != 1:
+        raise ProjectPhotoError("Cần đúng một ảnh Hình Căn hoặc ảnh tên mã căn trong thư mục Drive.")
     if main_only:
-        # VHGP also stores TT Vay LSCĐ beside the unit image.
-        photos = [entry for entry in photos if not entry[0] or
-                  (include_loans and re.search(r"(?:^|[\W_])vay(?:$|[\W_])", entry[1]))]
-    if include_loans:
-        seen = {item.identifier for _, _, item in photos}
-        for name, child in sorted(listing, key=lambda pair: pair[0]):
-            if child.kind != "folder" or not re.match(r"^vay(?:$|[\W_])", name) or archived(name):
-                continue
-            loans = sorted(photo_entries(folder_entries(child)), key=lambda pair: pair[0])
-            if not loans:
-                raise ValueError(f"Không đọc được ảnh vay trong {name} của căn {unit}.")
-            for label, item in loans:
-                if item.identifier not in seen:
-                    photos.append((True, f"{name}/{label}", item))
-                    seen.add(item.identifier)
-    return photos
-
-
-def folder_photos(folder, unit, *, include_loans=False, main_only=False):
-    return select_photos(list(folder_entries(folder)), unit, include_loans=include_loans, main_only=main_only)
+        photos = [entry for entry in photos if not entry[0]]
+    return [(name, item) for _, name, item in photos]
 
 
 def select_unit_image(folder, unit):
-    return folder_photos(folder, unit, main_only=True)[0][2]
+    return select_photos(folder_entries(folder), unit, main_only=True)[0][1]
 
 
-def download_photo(item, unit, directory, number=None):
+def download_photo(item, unit, directory, number=None, label=""):
     image = select_unit_image(item, unit) if item.kind == "folder" else item
     data = read_drive(f"https://drive.google.com/uc?{image.query(export='download')}", MAX_PHOTO_BYTES)
     suffix = photo_suffix(data[:12])
     safe_unit = re.sub(r"[^a-zA-Z0-9._-]", "_", unit)[:80]
     numbered = f"-{number:02d}" if number is not None else ""
+    if label == "Hình Căn" or label in SLIP_LABELS:
+        numbered += f"-{label}"
     path = Path(directory) / f"can-{safe_unit}{numbered}{suffix}"
     path.write_bytes(data)
     return path
@@ -202,14 +216,23 @@ def fetch_project_photos(report, directory, all_photos=False):
             listing = list(folder_entries(fallback))
         elif source_error:
             raise source_error
-    entries = select_photos(listing, report.unit, include_loans=report.loan_photos, main_only=not all_photos)
+    entries = select_photos(listing, report.unit, main_only=report.loan_photos)
+    if report.loan_photos:
+        main = entries[0][1]
+        slips = select_payment_slips(listing)
+        if any(item.identifier == main.identifier for _, item in slips):
+            raise ProjectPhotoError("Hình căn và phiếu trỏ đến cùng một ảnh. Kiểm tra thư mục Drive.")
+        entries = [("Hình Căn", main), *slips]
     if not entries:
         raise ValueError(f"Không tìm được ảnh trong thư mục Drive của căn {report.unit}.")
 
     photos = []
-    for number, (_, name, item) in enumerate(entries, start=1):
+    for number, (name, item) in enumerate(entries, start=1):
         try:
-            photos.append(download_photo(item, report.unit, directory, number))
+            photos.append(download_photo(item, report.unit, directory, number, name if report.loan_photos else ""))
         except (OSError, ValueError) as error:
+            if report.loan_photos:
+                label = "hình căn" if number == 1 else f"phiếu {name}"
+                raise ProjectPhotoError(f"Không tải được {label}. Kiểm tra quyền Drive.") from error
             raise ValueError(f"Chưa tải đủ {len(entries)} ảnh. Tệp “{name}” gặp lỗi: {error}") from error
     return tuple(photos)

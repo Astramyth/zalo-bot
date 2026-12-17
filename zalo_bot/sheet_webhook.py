@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from zalo_bot.activity import rejected
 from zalo_bot.daily_notice import ShopNotice, format_notice
 from zalo_bot.integrations.data_sources import clean_text, promotion_text, spreadsheet_link
-from zalo_bot.integrations.project_photos import drive_item, fetch_project_photos
+from zalo_bot.integrations.project_photos import ProjectPhotoError, drive_item, fetch_project_photos
 from zalo_bot.integrations.zalo_web import run_zalo
 from zalo_bot.paths import SCRIPT_PATH, STYLE_PATH
 from zalo_bot.schedules import check_plan, init_schedules, plan_action
@@ -311,7 +311,9 @@ class Webhook:
                 self.update(request_id, "SENDING", "Đang gửi")
                 state, detail = "REVIEW", "Chưa xác nhận đủ chữ và ảnh. Kiểm tra nhóm trước khi thử lại."
                 run_zalo(group=group, template=template, photos=photos, unit_code=report.unit)
-                state, detail = "SENT", "Đã gửi chữ và ảnh"
+                state, detail = "SENT", f"Đã gửi chữ và {len(photos)} ảnh"
+        except ProjectPhotoError as error:
+            detail = str(error)
         except Exception as error:
             if state == "ERROR":
                 detail = "Không tải được ảnh. Kiểm tra link và quyền Drive."

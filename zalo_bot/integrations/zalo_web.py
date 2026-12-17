@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from zalo_bot.integrations.project_photos import validate_photo
 from zalo_bot.paths import DATA_DIR
+from zalo_bot.post_fields import ZWSP, zalo_color
 
 ZALO_HOME = "https://chat.zalo.me/"
 
@@ -110,6 +111,26 @@ def run_zalo(group="", login=False, template=None, photos=(), unit_code="", acco
             rmtree(profile, ignore_errors=True)
 
 
+def draft_matches(template, blocks):
+    # Zalo renders adjacent emoji as separate elements. innerText inserts
+    # line breaks between them, so read textContent within each real block.
+    text = "\n".join("".join(part[0] for part in block) for block in blocks)
+    if text.split() != template.text.split():
+        return False
+
+    # Emoji have their own styling. Compare letters and digits by position,
+    # even when the editor merges runs or leaves styled empty spans.
+    expected = []
+    for line in template.lines:
+        for run in line:
+            color = zalo_color(run.color)
+            rgb = f"rgb{tuple(bytes.fromhex(color[1:]))}" if color else ""
+            expected.extend((run.bold, rgb) for char in run.text if char.isalnum())
+    actual = [(bold, color) for block in blocks for value, bold, color in block
+              for char in value if char.isalnum()]
+    return actual == expected
+
+
 def compose_notice(page, template):
     plain = page.locator("#richInput:visible")
     if plain.count() and plain.inner_text().strip():
@@ -127,17 +148,26 @@ def compose_notice(page, template):
         clipboard.setData('text/html', draft.html);
         el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: clipboard, bubbles: true, cancelable: true}));
     }""", {"text": template.text, "html": template.html})
-    if (editor.inner_text().split() != template.text.split()
-            or not editor.locator("[style*='font-weight']").count()
-            or not editor.locator("[style*='rgb(21, 168, 95)']").count()
-            or not editor.locator("[style*='rgb(219, 52, 46)']").count()):
+    blocks = editor.evaluate("""el => Array.from(el.querySelectorAll('[data-component=rtf-block]'),
+        row => Array.from(row.children, span => [
+            span.textContent, Number(span.style.fontWeight) >= 500 || span.style.fontWeight === 'bold',
+            span.style.color
+        ]))""")
+    if not draft_matches(template, blocks):
         editor.fill("")
         raise RuntimeError("Nội dung hoặc màu chữ trong Zalo khác bản xem trước.")
 
 
+def sent_pattern(text):
+    # Zalo Web can turn the first zero-width space into a normal space
+    # after sending. Still require a separator and every original digit.
+    words = (re.escape(word).replace(ZWSP, r"[ \u200b]") for word in text.split())
+    return re.compile(r"\s*".join(words))
+
+
 def send_notice(page, group, unit_code, template, photos, expect):
     outgoing = page.locator("[class*='message-frame'].me")
-    sent_text = outgoing.filter(has_text=re.compile(r"\s*".join(map(re.escape, template.text.split()))))
+    sent_text = outgoing.filter(has_text=sent_pattern(template.text))
     compose_notice(page, template)
     before = sent_text.count()
     page.locator(".send-msg-btn[data-translate-title='STR_SEND']:visible").click(timeout=6000)

@@ -589,11 +589,19 @@ class NoticeWindow(QWidget):
         self.update_controls()
 
     def render_preview(self, *_):
+        # Use a light page for dark Sheet colors, including the navy default in the inventory.
+        light = bool(self.report and any(
+            run.color and QColor(run.color).lightness() < 100
+            for runs in self.report.formatted.values() for run in runs
+        ))
+        self.preview.setStyleSheet("QTextBrowser#MessagePreview { background: white; color: #172f46; }" if light else "")
         if not self.report:
             self.preview.setHtml('<p style="color:#afbed1">Chọn <b>Đọc dữ liệu</b> để xem nội dung sẽ gửi.</p>')
             return
         template = format_notice(self.report, self.description.text(), self.view.text())
-        message = template.html.replace("#15a85f", "#56e2bd").replace("#db342e", "#ff8896")
+        message = template.html
+        if not light:
+            message = message.replace("color:#15a85f", "color:#56e2bd").replace("color:#db342e", "color:#ff8896")
         message = message.replace("<p><br></p>", "<p>&nbsp;</p>")
         self.preview.setHtml(f"<style>p {{ margin: 0 0 3px; }}</style>{message}")
 

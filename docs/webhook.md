@@ -48,6 +48,8 @@ Hàm `postOnEdit` chỉ xử lý một ô trên tab đã cấu hình khi các ti
 
 Apps Script đọc tên cột của giỏ hàng, kể cả cột ẩn. AB–AF lần lượt là Tiêu đề, CSBH, Ưu đãi, Mô tả và Liên hệ. Năm trường này đều tùy chọn và được kiểm tra lại trước khi gửi. Cột AD là nguồn ưu đãi duy nhất cho bài từ webhook.
 
+**Khi nâng cấp để giữ định dạng AB–AF**, mở bản bot mới và vào **Kết nối → Sao chép Apps Script**. Thay nội dung `Code.gs` trong dự án riêng đang chạy `postOnEdit`, giữ nguyên các tab, `ZaloPicker.gs`, Script Properties và trigger. Lưu rồi chạy `testWebhook`. Nếu danh sách tab không đổi thì không cần chạy lại `setup`. Bản script cũ chỉ chuyển văn bản, thiếu dữ liệu chữ đậm và màu chữ. Khi có thay đổi về nội dung hoặc định dạng trong lúc tải ảnh, bot dừng trước khi gửi.
+
 ```mermaid
 sequenceDiagram
     participant E as Người đăng

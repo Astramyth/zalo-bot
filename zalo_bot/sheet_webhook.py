@@ -24,6 +24,7 @@ from zalo_bot.integrations.data_sources import clean_text, promotion_text, sprea
 from zalo_bot.integrations.project_photos import ProjectPhotoError, drive_item, fetch_project_photos
 from zalo_bot.integrations.zalo_web import run_zalo
 from zalo_bot.paths import SCRIPT_PATH, STYLE_PATH
+from zalo_bot.post_fields import webhook_fields
 from zalo_bot.schedules import check_plan, init_schedules, plan_action
 
 PORT = 8765
@@ -81,7 +82,8 @@ def source_tabs(urls):
 
 
 def report_from_row(row):
-    if not isinstance(row, dict) or any(not isinstance(v, str) or len(v) > 1000 for v in row.values()):
+    if not isinstance(row, dict) or any(not isinstance(v, str) or len(v) > 1000
+                                       for k, v in row.items() if k != "styles"):
         raise ValueError("Dòng dữ liệu không hợp lệ.")
 
     def field(name):
@@ -112,10 +114,9 @@ def report_from_row(row):
     return ShopNotice(unit, field("project"), field("area").replace(".", ","), kind,
                       format(int(field("price")), ",").replace(",", "."), photo, area_label,
                       stock_status=field("stock"), building_area=field("building").replace(".", ","),
-                      net_area=field("net").replace(".", ","), promotion=promotion_text(field("promotion")),
-                      title=field("title"), policy=field("policy"), description=field("description"),
+                      net_area=field("net").replace(".", ","), **webhook_fields(row),
                       # Older Apps Script versions only set loans=yes for HVB.
-                      contact=field("contact"), loan_photos=tim or field("loans") == "yes")
+                      loan_photos=tim or field("loans") == "yes")
 
 
 class Webhook:

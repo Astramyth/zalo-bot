@@ -248,7 +248,7 @@ class WebhookTests(unittest.TestCase):
         for empty in ("", " - ", "—", "0"):
             self.assertEqual(report_from_row(dict(ROW, promotion=empty)), report_from_row(ROW))
         report = report_from_row(dict(ROW, areaType="tim", kind="Shop", net="99.2", building="", promotion="  CK  5% "))
-        self.assertIn("🎁 CK 5%", report.message)
+        self.assertTrue(report.message.endswith("\n\n  CK  5% "))
         self.assertIn("Diện tích: 120,5 m²", report.message)
         self.assertNotIn("Diện tích đất", report.message)
         self.assertIn("Loại căn: Shop", report.message)
@@ -264,6 +264,29 @@ class WebhookTests(unittest.TestCase):
         self.wait_for("SENT")
         self.assertEqual(self.sender.call_args.kwargs["photos"], self.photos.return_value)
         self.assertIn("5 ảnh", self.request("STATUS")[1]["detail"])
+
+    def test_rich_post_escapes_html_and_rechecks_styles(self):
+        self.hook.live = True
+        row = dict(ROW, title="💎 A", styles={"title": [[2, False, ""], [1, True, "#ff0000"]]},
+                   description="📍 <b>biển</b>\n\n🏡  2PN", contact="☎️ 0123")
+        self.assertEqual(self.request(row=row)[0], 202)
+        self.wait_for("READY")
+        changed = dict(row, styles={"title": [[3, False, ""]]})
+        self.assertEqual(self.request("CONFIRM", row=changed)[0], 409)
+        self.sender.assert_not_called()
+        self.request("CONFIRM", row=row)
+        self.wait_for("SENT")
+        template = self.sender.call_args.kwargs["template"]
+        self.assertTrue(template.text.startswith("💎 A\n\n🏢 Mã căn"))
+        self.assertTrue(template.text.endswith("📍 <b>biển</b>\n\n🏡  2PN\n\n☎️ 0123"))
+        self.assertIn('💎 <strong><span style="color:#db342e">A</span></strong>', template.html)
+        self.assertIn("📍 &lt;b&gt;biển&lt;/b&gt;</p><p><br></p>", template.html)
+
+    def test_invalid_rich_text_cannot_change_or_inject_markup(self):
+        for styles in ([1], {"unit": [[1, True, ""]]}, {"title": [[2, False, ""]]},
+                       {"title": [[1, False, '#ff0000"><img>']]}, {"title": [[1, "yes", ""]]}):
+            with self.assertRaisesRegex(ValueError, "Định dạng chữ"):
+                report_from_row(dict(ROW, title="X", styles=styles))
 
     def test_payment_slip_error_prevents_text_and_photo_delivery(self):
         from zalo_bot.integrations.project_photos import ProjectPhotoError
@@ -434,12 +457,21 @@ let checked = true, note = '', status = '', wire;
 const data = Array(32).fill('');
 [ [2,'Bạch Vân'], [3,'VK4-83'], [9,'Liền kề'], [10,120.5], [11,215], [12,'Bỏ qua'], [28,'Tin mới'], [29,'CS 1'], [30,'CK 5%'], [31,'Gần biển'], [32,'01234'], [13,9350590123] ].forEach(([i,v])=>data[i-1]=v);
 const headers = Array.from({length:10},()=>Array(29).fill(''));
+data[27]='🔥 SIÊU HOT VỊNH MÂY';
+data[29]='💎 CK 5%';
+data[30]='Gần biển\n🌊 Có hồ';
+const run = (text,hex)=>({getText:()=>text,getTextStyle:()=>({isBold:()=>true,
+ getForegroundColorObject:()=>({getColorType:()=>'RGB',asRgbColor:()=>({asHexString:()=>hex})})})});
+const styles=Array(32).fill(null);
+styles[27]={getText:()=>data[27],getRuns:()=>[run('🔥 SIÊU HOT ','#000000'),run('VỊNH MÂY','#FF0000')]};
 headers[3][1]='Phân khu';headers[3][2]='Mã căn';
 headers[3].splice(8,5,'Loại căn','DT đất ','DT XD','Chương\ntrình ưu đãi','Giá bán chưa VAT. KPBT');
 headers[3].splice(22,2,'HÌNH CĂN PTG','GIỎ');
 const cell = {getColumn:()=>33, getRow:()=>5, getNumRows:()=>1, getNumColumns:()=>1,
  getValues:()=>[data], getDisplayValues:()=>[data.map(String)], getDisplayValue:()=>data[2],
  getA1Notation:()=>'W5',
+ getRichTextValues:()=>[styles],
+ getTextStyles:()=>[data.map((_,i)=>({isBold:()=>i===31,getForegroundColorObject:()=>null}))],
  getRichTextValue:()=>null, getBackgrounds:()=>[Array(24).fill('#ffffff')],
  createTextFinder:()=>({matchEntireCell:()=>({findAll:()=>[1]})}),
  isChecked:()=>checked, uncheck:()=>{checked=false}, getSheet:()=>sheet,
@@ -472,8 +504,12 @@ console.log(JSON.stringify(wire));
         self.assertEqual(self.send(wire["payload"].encode(), wire["headers"]["X-Bot-Signature"])[0], 202)
         self.executor.submit(lambda: None).result(timeout=5)
         self.assertEqual(self.request("STATUS", spreadsheetId="other", gid="456")[1]["state"], "TESTED")
-        self.assertIn("Tin mới\n\n🏢 Mã căn: VK4-83", self.logs[0])
+        from zalo_bot.daily_notice import format_notice
+        template = format_notice(report_from_row(json.loads(wire["payload"])["row"]))
+        self.assertIn('<strong><span style="color:#db342e">VỊNH MÂY</span></strong>', template.html)
+        self.assertIn('<strong>01234</strong>', template.html)
+        self.assertIn("🔥 SIÊU HOT VỊNH MÂY\n\n🏢 Mã căn: VK4-83", self.logs[0])
         self.assertIn("120,5 m² đất - 215 m² xây dựng", self.logs[0])
-        self.assertIn("📋 CS 1\n🎁 CK 5%\n📝 Gần biển\n\n📞 Liên hệ: 01234", self.logs[0])
+        self.assertIn("CS 1\n💎 CK 5%\nGần biển\n🌊 Có hồ\n\n01234", self.logs[0])
         self.assertNotIn("Bỏ qua", self.logs[0])
         self.sender.assert_not_called()

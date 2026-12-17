@@ -9,7 +9,8 @@ from zalo_bot import paths
 from zalo_bot.daily_notice import build_notice, format_notice, parse_shop
 from zalo_bot.integrations.data_sources import SourceScan, public_url, scan_source
 from zalo_bot.integrations.project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
-from zalo_bot.integrations.zalo_web import run_zalo, select_group, send_notice, validate_photo
+from zalo_bot.integrations.zalo_web import draft_matches, run_zalo, select_group, send_notice, sent_pattern, validate_photo
+from zalo_bot.post_fields import TextRun, separate_phone_digits, zalo_color
 
 
 def shop_sheet(stock_class="available", price="14.554.320.275", status=""):
@@ -249,9 +250,58 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertEqual(notice("CK 5%"), (
             "Tin mới\n\n🏢 Mã căn: BE601.S03\n🏬 Loại căn: Shop\n"
             "📐 Diện tích: 89,9 m² tim tường - 83,5 m² thông thủy\n💵 Giá trước VAT: 14,555 tỷ\n\n"
-            "📋 Trả chậm\n🎁 CK 5%\n📝 Gần trường\n\n📞 Liên hệ: 01234"))
-        self.assertNotIn("🎁", notice(""))
+            "Trả chậm\nCK 5%\nGần trường\n\n01234"))
+        self.assertIn("Trả chậm\nGần trường", notice(""))
+        self.assertIn("Trả chậm\n💎 CK 5%\nGần trường", notice("💎 CK 5%"))
         self.assertNotIn("Cũ", notice(""))
+
+    def test_desktop_optional_fields_keep_mixed_styles_emoji_and_lines(self):
+        html = shop_sheet().replace("<style>", "<style>.waffle .s23 {font-weight:700;color:#000000;}").replace(
+            "<td>GIỎ", "<td>Tiêu đề</td><td>Mô tả</td><td>Liên hệ</td><td>GIỎ").replace(
+            "<td>16.144.412.772</td>", '<td>16.144.412.772</td><td class="s23">SIÊU HOT '
+            '<span style="color:#ff0000;">VỊNH MÂY</span></td>'
+            '<td>🏠 Nhà<br><br>🌳 Sân  vườn &amp; hồ</td><td>☎️ 01234</td>')
+        report = parse_shop(html, "BE601.S03")
+        template = format_notice(report)
+        self.assertTrue(template.text.startswith("SIÊU HOT VỊNH MÂY\n\n🏢 Mã căn"))
+        self.assertIn('<strong>SIÊU HOT </strong><strong><span style="color:#db342e">VỊNH MÂY</span></strong>',
+                      template.html)
+        self.assertTrue(template.text.endswith("🏠 Nhà\n\n🌳 Sân  vườn & hồ\n\n☎️ 01234"))
+        self.assertIn("<p>🏠 Nhà</p><p><br></p>", template.html)
+        self.assertNotIn("🏠 Nhà", format_notice(report, "Mới").text)
+
+    def test_zalo_rich_text_palette_and_adjacent_emojis(self):
+        from zalo_bot.daily_notice import NoticeTemplate
+        for source, expected in [("#172f46", ""), ("#333333", ""), ("#FF0000", "#db342e"),
+                                 ("#ff9900", "#f27806"), ("#ffff00", "#f7b503"), ("#00ff00", "#15a85f")]:
+            self.assertEqual(zalo_color(source), expected)
+            self.assertEqual(zalo_color(expected), expected)
+        template = NoticeTemplate(((TextRun("VỊNH MÂY", True, "#ff0000"),), (TextRun("🏡✨"),)))
+        red = "rgb(219, 52, 46)"
+        blocks = [[["VỊNH MÂY", True, red]], [["", True, red], ["🏡", False, ""], ["✨", False, ""]]]
+        self.assertTrue(draft_matches(template, blocks))
+        blocks[0][0][2] = ""
+        self.assertFalse(draft_matches(template, blocks))
+        blocks[0][0][2] = red
+        blocks[1].pop()
+        self.assertFalse(draft_matches(template, blocks))
+
+    def test_numbers_are_separated_only_in_outgoing_message_across_styles(self):
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), contact="☎️ 0901234567",
+                         formatted={"contact": (TextRun("☎️ 0901", True), TextRun("234567", False, "#ff0000"))})
+        template = format_notice(report, description="💎 +84 901 234 567 / 024.1234.5678")
+        self.assertEqual(report.contact, "☎️ 0901234567")
+        self.assertTrue(template.text.endswith("☎️ 090\u200b123\u200b4567"))
+        self.assertIn('<strong>☎️ 090\u200b1</strong><span style="color:#db342e">23\u200b4567</span>', template.html)
+        self.assertEqual(template.text.count("\u200b"), 6)
+        pattern = sent_pattern(template.text)
+        self.assertRegex(template.text, pattern)
+        self.assertRegex(template.text.replace("\u200b", " ", 1), pattern)
+        self.assertNotRegex(template.text.replace("\u200b", ""), pattern)
+        self.assertNotRegex(template.text.replace("4567", "4568"), pattern)
+        self.assertEqual(separate_phone_digits(template.lines[-1]), template.lines[-1])
+        other = (TextRun("BE601.S03 9.320.000.000 01234 090123456789 https://zalo.me/0901234567"),)
+        self.assertEqual(separate_phone_digits(other), other)
 
     def test_promotion_uses_its_own_header_and_skips_placeholders(self):
         def sheet(value):
@@ -263,8 +313,8 @@ class DailyNoticeTest(unittest.TestCase):
             self.assertEqual(build_notice(sheet(empty), "BE601.S03"), plain)
         html = sheet(" CK 5% <br> &amp; quà tặng ")
         report = parse_shop(html, "BE601.S03")
-        self.assertEqual(report.message, plain + "\n\n🎁 CK 5% & quà tặng")
-        self.assertIn("<p>🎁 CK 5% &amp; quà tặng</p>", format_notice(report).html)
+        self.assertEqual(report.message, plain + "\n\nCK 5% & quà tặng")
+        self.assertIn("<p>CK 5% &amp; quà tặng</p>", format_notice(report).html)
         with patch("zalo_bot.integrations.data_sources.read_html", return_value=sheet("-")):
             scan = scan_source("https://example.com/inventory")
         self.assertIn(("Chương trình ưu đãi", "0/1 dòng có ưu đãi"), scan.checks)
@@ -450,7 +500,7 @@ class DailyNoticeTest(unittest.TestCase):
     def test_template_escapes_description_and_uses_zalo_palette_for_headings(self):
         report = parse_shop(shop_sheet(), "BE601.S03")
         template = format_notice(report, "Gần trường & công viên", "View <hồ>")
-        self.assertIn("📝 Gần trường & công viên · View: View <hồ>", template.text)
+        self.assertIn("Gần trường & công viên · View: View <hồ>", template.text)
         self.assertIn('<strong><span style="color:#15a85f">14,554 tỷ</span></strong>', template.html)
         self.assertIn('<strong><span style="color:#db342e">BE601.S03</span></strong>', template.html)
         self.assertIn("Gần trường &amp; công viên", template.html)

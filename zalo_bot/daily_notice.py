@@ -2,9 +2,8 @@ import argparse
 import re
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
-from html import escape
 from tempfile import TemporaryDirectory
 from urllib.error import URLError
 
@@ -15,6 +14,7 @@ from zalo_bot.integrations.data_sources import (
 )
 from zalo_bot.integrations.project_photos import DriveItem, drive_item, fetch_project_photos
 from zalo_bot.integrations.zalo_web import run_zalo
+from zalo_bot.post_fields import TextRun, html_fields, separate_phone_digits
 
 
 SHOP_SHEET = (
@@ -46,24 +46,20 @@ class ShopNotice:
     description: str = ""
     contact: str = ""
     loan_photos: bool = False
+    formatted: dict[str, tuple[TextRun, ...]] = field(default_factory=dict, hash=False)
+
+    def runs(self, key):
+        text = getattr(self, key)
+        if not text.strip():
+            return ()
+        runs = self.formatted.get(key)
+        if runs and "".join(run.text for run in runs) == text:
+            return runs
+        return (TextRun(text),)
 
     @property
     def message(self):
         return format_notice(self).text
-
-
-@dataclass(frozen=True)
-class TextRun:
-    text: str
-    bold: bool = False
-    color: str = ""
-
-    @property
-    def html(self):
-        value = escape(self.text)
-        if self.color:
-            value = f'<span style="color:{self.color}">{value}</span>'
-        return f"<strong>{value}</strong>" if self.bold else value
 
 
 @dataclass(frozen=True)
@@ -76,13 +72,30 @@ class NoticeTemplate:
 
     @property
     def html(self):
-        return "".join(f"<p>{''.join(run.html for run in line) or '<br>'}</p>" for line in self.lines)
+        out = []
+        for line in self.lines:
+            content = "".join(run.html for run in line)
+            spaces = ' style="white-space:pre-wrap"' if re.search(r"  |\t|^ | $", content) else ""
+            out.append(f"<p{spaces}>{content or '<br>'}</p>")
+        return "".join(out)
+
+
+def paragraphs(runs):
+    line = []
+    for run in runs:
+        for i, part in enumerate(re.split(r"\r\n?|\n", run.text)):
+            if i:
+                yield tuple(line)
+                line = []
+            if part:
+                line.append(TextRun(part, run.bold, run.color))
+    yield tuple(line)
 
 
 def notice_heading(report):
-    title = report.title.strip()
+    title = report.runs("title")
     if title:
-        return (TextRun(title, True),)
+        return title
     project = clean_text(report.project.replace("_", " ")).upper()
     if project == "BEVERLY":
         project = "THE BEVERLY"
@@ -111,17 +124,15 @@ def format_notice(report, description="", view=""):
         (TextRun("📐 Diện tích: ", True), TextRun(area)),
         (TextRun("💵 Giá trước VAT: ", True), TextRun(price, True, "#15a85f")),
     ]
-    details = clean_text(description) or report.description
+    details = (TextRun(description),) if description.strip() else report.runs("description")
     if clean_text(view):
-        details = " · ".join(filter(None, (details, f"View: {clean_text(view)}")))
-    extras = [(TextRun(f"{emoji} {value}"),)
-              for emoji, value in (("📋", report.policy), ("🎁", report.promotion), ("📝", details))
-              if value]
+        details += (TextRun((" · " if details else "") + f"View: {clean_text(view)}"),)
+    extras = [runs for runs in (report.runs("policy"), report.runs("promotion"), details) if runs]
     if extras:
         lines.extend([(), *extras])
-    if report.contact:
-        lines.extend([(), (TextRun("📞 Liên hệ: ", True), TextRun(report.contact))])
-    return NoticeTemplate(tuple(lines))
+    if contact := report.runs("contact"):
+        lines.extend([(), contact])
+    return NoticeTemplate(tuple(separate_phone_digits(part) for line in lines for part in paragraphs(line)))
 
 
 def stock_status(text, colors, blocked_colors):
@@ -174,11 +185,12 @@ def shop_stock_colors(sheet):
         text = cell_text(cell)
         if text.casefold() in {"đã bán", "đang lock", "đang book", "check admin"} and background(cell):
             blocked_colors[background(cell)] = text
-    return background, blocked_colors
+    rules = dict(re.findall(r"\.([\w-]+)\s*\{([^}]*)\}", styles))
+    return background, blocked_colors, rules
 
 
 def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
-    background, blocked_colors = stock_colors
+    background, blocked_colors, rules = stock_colors
 
     def field(key):
         index = indexes.get(key, len(cells))
@@ -218,11 +230,12 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
     photo_link = photo_links.pop() if len(photo_links) == 1 else None
     area_header = headers[indexes["area"]].casefold()
     area_label = "Diện tích tim tường" if "tim" in area_header else ("Diện tích đất" if "đất" in area_header else "Diện tích")
+    optional = html_fields(cells, indexes, rules)
+    if "offer" not in indexes:
+        optional["promotion"] = promotion_text(field("promotion"))
     return ShopNotice(unit_code, project, area, unit_type, price, photo_link, area_label, field("view"), status,
                       building_area=building_area.replace(".", ","), net_area=net_area.replace(".", ","),
-                      promotion=promotion_text(field("offer" if "offer" in indexes else "promotion")),
-                      title=field("title"), policy=field("policy"), description=field("description"),
-                      contact=field("contact"),
+                      **optional,
                       loan_photos=(area_label == "Diện tích tim tường" and "net_area" in indexes) or
                       (area_label == "Diện tích đất" and "title" in indexes and
                        any(h.casefold().startswith("vay htls") for h in headers)))

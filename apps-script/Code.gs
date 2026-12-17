@@ -216,6 +216,42 @@ function setupTab_({sheet, layout}) {
   console.log('Đã cài tại ' + sheet.getName() + ' · AG' + first + ' trở đi.');
 }
 
+function postFields_(sheet, span) {
+  const keys = ['title', 'policy', 'promotion', 'description', 'contact'];
+  const values = span.getDisplayValues()[0].slice(FIRST_FIELD-1, CHECK-1);
+  const fields = Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+  if (!values.some(v => v.trim())) return fields;
+
+  const rich = span.getRichTextValues()[0].slice(FIRST_FIELD-1, CHECK-1);
+  const styles = {};
+  let theme, cellStyles;
+  function segment(text, style) {
+    let color = style.getForegroundColorObject();
+    if (color && String(color.getColorType()) === 'THEME') {
+      theme = theme || sheet.getParent().getSpreadsheetTheme();
+      color = theme && theme.getConcreteColor(color.asThemeColor().getThemeColorType());
+    }
+    const hex = color && String(color.getColorType()) === 'RGB'
+      ? color.asRgbColor().asHexString().toLowerCase() : '';
+    // Python slices count Unicode code points, including emoji.
+    return [Array.from(text).length, !!style.isBold(), hex === '#000000' ? '' : hex];
+  }
+  rich.forEach((cell, i) => {
+    if (!values[i].trim()) return;
+    let runs;
+    if (cell && cell.getText() === values[i]) {
+      runs = cell.getRuns().map(run => segment(run.getText(), run.getTextStyle()));
+    } else {
+      // Preserve display formatting (such as leading zeros) for numeric cells.
+      cellStyles = cellStyles || span.getTextStyles()[0];
+      runs = [segment(values[i], cellStyles[FIRST_FIELD-1+i])];
+    }
+    if (runs.some(([, bold, color]) => bold || color)) styles[keys[i]] = runs;
+  });
+  if (Object.keys(styles).length) fields.styles = styles;
+  return fields;
+}
+
 function snapshot_(sheet, index, layout = layout_(sheet)) {
   const span = sheet.getRange(index, 1, 1, CHECK - 1);
   const cells = span.getValues()[0];
@@ -248,11 +284,9 @@ function snapshot_(sheet, index, layout = layout_(sheet)) {
     photo = links[0] || cell.hyperlink || '';
   }
   if (!hasPostFields_(sheet, layout.header)) throw new Error('Kiểm tra tiêu đề AB–AF.');
-  const [title, policy, promotion, description, contact] = span.getDisplayValues()[0]
-    .slice(FIRST_FIELD-1, CHECK-1).map(v => v.trim());
   return {unit, project: text(1), kind: text(layout.kind), area: text(layout.area), areaType: layout.areaType,
     building: text(layout.building), net: text(layout.net), price: text(layout.price),
-    title, policy, promotion, description, contact, photo, stock,
+    ...postFields_(sheet, span), photo, stock,
     loans: layout.areaType === 'tim' || /VHHVB/i.test(sheet.getParent().getName()) ? 'yes' : 'no',
     blocked: blocked ? 'yes' : 'no'};
 }

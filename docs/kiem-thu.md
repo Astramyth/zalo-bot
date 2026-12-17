@@ -25,6 +25,8 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 
 ### Kiểm tra checkbox trên bản sao HVB
 
+Thử AB có chữ đậm **SIÊU HOT** và **VỊNH MÂY** màu đỏ trong cùng ô. Nhập `💎 Chiết khấu TTS 7,5%` vào AD, hai dòng ở AE và số điện thoại bắt đầu bằng 0 ở AF. Đối chiếu chữ và xuống dòng trong nhật ký chạy thử. Không được lặp emoji hoặc thêm nhãn liên hệ. Kiểm tra định dạng trong bản xem trước ở **Soạn bài**. Để trống AB và xác nhận bot dùng lại tiêu đề mặc định.
+
 1. Làm theo [cấu hình webhook](webhook.md) ở chế độ thử. Chạy `testWebhook` và kiểm tra tên tab trong nhật ký. Dùng Node.js khi chạy bộ test ở trên để kiểm tra cả hàm `postOnEdit` mô phỏng.
 2. Chọn một dòng có mã duy nhất và đủ dữ liệu. Tích một ô AG, chờ AH hiện **Thử OK** và AG tự bỏ tích. Đối chiếu tin nháp trong cửa sổ Webhook. Nhóm phải không có tin mới.
 3. Nếu dùng tên miền cố định, mở lại bot, bỏ chọn Quick Tunnel và bật webhook ở chế độ thử. Chạy lại `testWebhook` với cùng URL. Nhật ký phải hiện **Kết nối OK · Chạy thử**.

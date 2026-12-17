@@ -17,7 +17,11 @@
 
 **Tiêu đề (AB)** có thể để trống. Bot sẽ tự tạo tiêu đề 🔥 SIÊU HOT theo loại căn và phân khu. Nếu tự nhập tiêu đề, bạn có thể kèm emoji và bot sẽ dùng đúng tiêu đề đó.
 
-**Nội dung tự chọn** gồm chính sách bán hàng ở AC, ưu đãi ở AD, mô tả ở AE và liên hệ ở AF. Ô nào trống thì tin bỏ phần đó. Cột L của VHHVB không tự điền vào Ưu đãi. Cột liên hệ dùng định dạng văn bản để giữ số 0 đầu số điện thoại.
+**Nội dung tự chọn** gồm chính sách bán hàng ở AC, ưu đãi ở AD, mô tả ở AE và liên hệ ở AF. Người đăng tự nhập emoji, nhãn và nội dung. Ví dụ, nhập `💎 Chiết khấu TTS 7,5%` thì tin có đúng dòng đó. Nhập riêng số điện thoại thì tin chỉ hiện số. Muốn hiện `📞 Liên hệ` thì gõ cả phần này trong ô AF. Dùng định dạng văn bản để giữ số 0 đầu số điện thoại.
+
+Bot giữ xuống dòng, emoji và chữ đậm theo từng đoạn trong AB–AF. Bot chuyển các tông đỏ, cam, vàng và xanh lá sang màu tương ứng trong bảng màu của Zalo Web. Các màu khác, kể cả xanh đậm của giỏ hàng, dùng màu chữ mặc định của Zalo. Ô AC–AF trống sẽ được bỏ qua. Riêng AD vẫn bỏ qua dấu gạch và giá trị 0 dùng làm ký hiệu trống. Cột L của VHHVB không tự điền vào Ưu đãi.
+
+Khi soạn tin, bot chèn hai dấu cách vô hình (U+200B) vào số điện thoại Việt Nam để hạn chế Zalo tự hiện thẻ liên hệ. Zalo Web có thể hiển thị dấu đầu tiên thành khoảng trắng thường. Số trong Sheet vẫn nguyên vẹn. Khi sao chép số từ tin nhắn, ứng dụng nhận có thể giữ cả ký tự vô hình. Nếu cần số chỉ gồm chữ số, hãy sao chép từ Sheet.
 
 Bot lấy mã căn, loại căn, hai diện tích và giá trước VAT từ dòng đã chọn. Giá được làm tròn đến ba chữ số thập phân theo đơn vị tỷ đồng. Với VHGP, diện tích lần lượt là tim tường và thông thủy. Ví dụ tin VHHVB khi để trống AB–AF
 

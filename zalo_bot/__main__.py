@@ -22,8 +22,12 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--live-group" and sys.argv[2].strip():
         window.group.setText(sys.argv[2])
         window.webhook.quick.setChecked(False)
-        window.webhook.live.setChecked(True)
-        window.webhook.start_server()
+        if window.webhook.separate.isChecked():
+            window.open_webhook()
+            window.webhook.logs.appendPlainText("Đang dùng nhóm riêng. Kiểm tra từng giỏ rồi bật webhook.")
+        else:
+            window.webhook.live.setChecked(True)
+            window.webhook.start_server(confirm=False)
     return app.exec()
 
 

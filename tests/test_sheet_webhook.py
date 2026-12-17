@@ -21,6 +21,7 @@ ROW = dict(unit="VK4-83", project="Bạch Vân", kind="BTSL", area="120.5", buil
            price="9350590123", photo="https://drive.google.com/drive/folders/example",
            stock="", blocked="no")
 URL = "https://docs.google.com/spreadsheets/d/example/edit?gid=123"
+TWO_FILES = "\n".join((URL, URL.replace("123", "456"), URL.replace("example", "other")))
 
 
 class WebhookTests(unittest.TestCase):
@@ -34,11 +35,16 @@ class WebhookTests(unittest.TestCase):
         self.photos = self.enter_patch("zalo_bot.sheet_webhook.fetch_project_photos")
         self.photos.return_value = ("sample.jpg",)
         self.logs = []
-        self.hook = Webhook(self.root, URL, "Test only", False, self.executor, self.logs.append)
+        self.start_hook(URL, "Test only", False)
+        self.job = str(uuid4())
+
+    def start_hook(self, urls, groups, live):
+        if hasattr(self, "hook"):
+            self.hook.stop()
+        self.hook = Webhook(self.root, urls, groups, live, self.executor, self.logs.append)
         self.hook.start(0)
         self.addCleanup(self.hook.stop)
         self.endpoint = f"http://127.0.0.1:{self.hook.port}{PATH}"
-        self.job = str(uuid4())
 
     def enter_patch(self, name):
         p = patch(name)
@@ -63,9 +69,9 @@ class WebhookTests(unittest.TestCase):
             exc.close()
             return exc.code, {}
 
-    def wait_for(self, expected):
+    def wait_for(self, expected, **source):
         for _ in range(100):
-            state = self.request("STATUS")[1].get("state")
+            state = self.request("STATUS", **source)[1].get("state")
             if state == expected:
                 return
             time.sleep(.02)
@@ -166,10 +172,8 @@ class WebhookTests(unittest.TestCase):
 
     def test_allowlisted_file_and_gid_pairs_keep_independent_requests(self):
         second = "https://docs.google.com/spreadsheets/d/other/edit?gid=456"
-        tabs = Webhook(self.root, URL + "\n" + second + "\n" + URL, "TEST BOT", False,
-                       self.executor, self.logs.append)
-        self.assertEqual(tabs.sources, (("example", "123"), ("other", "456")))
-        self.hook.sources = tabs.sources
+        self.start_hook(URL + "\n" + second + "\n" + URL, "TEST BOT", False)
+        self.assertEqual(self.hook.sources, (("example", "123"), ("other", "456")))
         self.assertEqual(self.request("PING", gid="456")[0], 403)
         self.assertEqual(self.request("PING", spreadsheetId="other")[0], 403)
         args = dict(spreadsheetId="other", gid="456")
@@ -178,6 +182,46 @@ class WebhookTests(unittest.TestCase):
         self.assertEqual(self.request("CONFIRM")[0], 409)
         self.executor.submit(lambda: None).result(timeout=5)
         self.assertEqual(self.request("STATUS", **args)[1]["state"], "TESTED")
+        self.sender.assert_not_called()
+
+    def test_group_per_file_is_required_for_live(self):
+        for groups in ({"example": "A"}, {"example": "A", "other": "  "}):
+            with self.assertRaises(ValueError):
+                Webhook(self.root, TWO_FILES, groups, True, self.executor, self.logs.append)
+
+    def test_same_unit_in_two_groups_keeps_queued_destinations(self):
+        self.start_hook(TWO_FILES, {"example": " A ", "other": "B"}, True)
+        first = dict(gid="456")
+        second = dict(requestId=str(uuid4()), spreadsheetId="other")
+        self.assertEqual(self.request(**first, group="B")[0], 202)
+        self.wait_for("READY", **first)
+        self.assertEqual(self.request(requestId=str(uuid4()))[0], 409)
+        self.assertEqual(self.request(**second, group="A")[0], 202)
+        for args in (first, second):
+            self.wait_for("READY", **args)
+            self.request("CONFIRM", **args)
+            self.wait_for("SENT", **args)
+        self.assertEqual([call.kwargs["group"] for call in self.sender.call_args_list], ["A", "B"])
+
+    def test_one_poll_for_all_groups_and_no_rerouting_old_plans(self):
+        self.start_hook(TWO_FILES, {"example": "A", "other": "B"}, False)
+        due = int(time.time()//60 + 3) * 60
+        second = dict(requestId=str(uuid4()), spreadsheetId="other")
+        for args in ({}, second):
+            plan = dict(unit=ROW["unit"], due=due, tab="GHC", index=5)
+            self.assertEqual(self.request("PLAN", row=plan, **args)[1]["state"], "PLANNED")
+        self.assertEqual({r["target"] for r in list_schedules(self.hook.database)}, {"A", "B"})
+        with patch("time.time", return_value=due+1):
+            plans = self.request("POLL")[1]["plans"]
+            self.assertEqual({p["source"] for p in plans}, {"example/123", "other/123"})
+            self.assertTrue(all("target" not in p for p in plans))
+            self.assertEqual(self.request(planDue=due, **second)[0], 202)
+            self.wait_for("TESTED", **second)
+            self.assertIn("Chạy thử → B", self.logs[0])
+        self.start_hook(TWO_FILES, {"example": "B", "other": "A"}, False)
+        with patch("time.time", return_value=due+2):
+            self.assertEqual(self.request("POLL")[1]["plans"], [])
+            self.assertEqual(self.request(planDue=due)[0], 409)
         self.sender.assert_not_called()
 
     def test_data_guards(self):
@@ -239,6 +283,51 @@ class WebhookTests(unittest.TestCase):
         self.wait_for("REVIEW")
         self.assertEqual(self.request()[1]["state"], "REVIEW")
         self.sender.assert_called_once()
+
+    def test_dialog_group_settings_follow_file_ids_and_persist(self):
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from zalo_bot.ui.main_window import NoticeWindow
+        from zalo_bot.ui.webhook_dialog import WebhookDialog
+        app = QApplication.instance() or QApplication([])
+        with (patch.object(NoticeWindow, "refresh_account"), patch.object(NoticeWindow, "refresh_source_history"),
+              patch("zalo_bot.ui.main_window.DATA_DIR", self.root),
+              patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root),
+              patch.object(QMessageBox, "warning") as warning,
+              patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as confirm):
+            window = NoticeWindow()
+            try:
+                dialog = window.webhook
+                dialog.quick.setChecked(False)
+                dialog.url.setPlainText(TWO_FILES)
+                dialog.separate.setChecked(True)
+                self.assertEqual(len(dialog.group_inputs), 2)
+                dialog.group_inputs["example"].setText("Nhóm HVB")
+                dialog.live.setChecked(True)
+                dialog.toggle_server()
+                warning.assert_called_once()
+                confirm.assert_not_called()
+                dialog.group_inputs["other"].setText("Nhóm VHGP")
+                dialog.url.setPlainText("\n".join(reversed(TWO_FILES.splitlines())))
+                dialog.toggle_server()
+                self.assertIn("Giỏ 1 (other) → Nhóm VHGP", confirm.call_args.args[2])
+                self.assertIsNone(dialog.bot)
+                dialog.live.setChecked(False)
+                start = Webhook.start
+                with patch.object(Webhook, "start", lambda bot: start(bot, 0)):
+                    dialog.toggle_server()
+                self.assertFalse(dialog.routes.isEnabled())
+                self.assertEqual(dialog.bot.groups, {"example": "Nhóm HVB", "other": "Nhóm VHGP"})
+                dialog.stop()
+                restored = WebhookDialog(window)
+                self.assertTrue(restored.separate.isChecked())
+                self.assertFalse(restored.live.isChecked())
+                self.assertEqual(restored.group_inputs["example"].text(), "Nhóm HVB")
+                self.assertEqual(restored.group_inputs["other"].text(), "Nhóm VHGP")
+                restored.url.setPlainText(TWO_FILES.replace("other", "new"))
+                self.assertEqual(restored.group_inputs["new"].text(), "")
+                app.processEvents()
+            finally:
+                window.close()
 
     def test_dialog_scopes_copied_script_and_leaves_live_off(self):
         from PySide6.QtWidgets import QApplication
@@ -354,8 +443,8 @@ console.log(JSON.stringify(wire));
         result = subprocess.run(["node", "-"], input=script + harness, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
         wire = json.loads(result.stdout)
+        self.start_hook(URL + "\n" + URL.replace("example", "other").replace("123", "456"), "TEST BOT", False)
         self.hook.key = b"a" * 64
-        self.hook.sources += (("other", "456"),)
         self.assertEqual(json.loads(wire["payload"])["spreadsheetId"], "other")
         self.assertEqual(json.loads(wire["payload"])["gid"], "456")
         self.assertTrue(report_from_row(json.loads(wire["payload"])["row"]).loan_photos)

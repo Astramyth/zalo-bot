@@ -68,7 +68,7 @@ Ví dụ, căn VHGP có **TT Vay LSCĐ** và bốn phiếu trong **Vay HTLS 70%*
 
 ### Theo dõi trên máy Windows
 
-Thanh bên có năm trang, dùng phím **Ctrl+1** đến **Ctrl+5** theo thứ tự từ trên xuống. Tên nhóm bên dưới thanh điều hướng là nhóm của webhook đang chạy. Khi thay nhóm trong **Soạn bài**, các yêu cầu từ Google Sheets vẫn đến nhóm đã chọn lúc bật webhook.
+Thanh bên có năm trang, dùng phím **Ctrl+1** đến **Ctrl+5** theo thứ tự từ trên xuống. Khi gửi thật, thanh bên hiện tên nhóm hoặc số nhóm đang nhận bài. Xem từng giỏ và nhóm tương ứng ở **Kết nối**. Khi thay nhóm trong **Soạn bài**, các yêu cầu từ Google Sheets vẫn đến nhóm đã chọn lúc bật webhook.
 
 - **Tổng quan** cập nhật mỗi 3 giây. Ba số đầu tính các lượt gửi thật trên máy theo ngày Việt Nam. **Lỗi** gồm yêu cầu bị từ chối và lịch quá hạn. **Cần kiểm tra** nghĩa là chưa xác nhận đủ chữ và ảnh. Mở nhóm để đối chiếu trước khi gửi lại. **Lịch đang chờ** gồm cả lịch thử và lịch ở các ngày sau.
 - Bấm từng con số để lọc danh sách. Chọn 60 phút, 24 giờ hoặc 7 ngày trên biểu đồ. Các cột nhóm theo khoảng thời gian, gồm cả khoảng hiện tại. Mốc giờ lấy theo lúc bot tiếp nhận bài từ Sheet, ghi nhận kết quả gửi thủ công hoặc đánh dấu lịch quá hạn.
@@ -81,7 +81,7 @@ Nếu đây là lần cài đầu tiên, xem [thiết lập Google Sheets và Cl
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc `Mo GUI.bat` theo cách vẫn dùng trên máy đó. Chỉ chạy một bản. Chọn **Kiểm tra phiên**. Nếu cần, chọn **Đăng nhập QR**, dùng điện thoại quét mã trên Chrome rồi kiểm tra tên tài khoản.
 2. Mở **Soạn bài**, nhập tên nhóm chính xác và bấm **Kiểm tra nhóm**. Nếu có nhiều nhóm trùng tên, xử lý tên trùng trước khi tiếp tục. Chọn **Tất cả ảnh từ Drive** nếu muốn gửi cả ảnh phụ.
-3. Mở **Kết nối**. Đối chiếu đường dẫn tab, bỏ chọn **Mở Cloudflare Quick Tunnel** khi dùng tên miền cố định. Kiểm tra dịch vụ Cloudflare Tunnel trên máy đang chạy.
+3. Mở **Kết nối**. Đối chiếu đường dẫn tab. Nếu HVB và VHGP đăng vào hai nhóm khác nhau, chọn [**Mỗi giỏ một nhóm**](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ) và nhập tên nhóm cho từng file. Thiết lập này áp dụng cho cả gửi ngay và hẹn giờ từ Sheet. Bỏ chọn **Mở Cloudflare Quick Tunnel** khi dùng tên miền cố định. Kiểm tra dịch vụ Cloudflare Tunnel trên máy đang chạy.
 4. Chọn chế độ theo bảng dưới, bấm **Bật webhook**. Khi gửi thật, đọc kỹ tên nhóm trong hộp xác nhận. Nếu cần đổi nhóm, nguồn hoặc tùy chọn ảnh, chờ xử lý xong rồi dừng và bật lại webhook.
 5. Chạy `testWebhook` trong Apps Script để kiểm tra kết nối và chế độ. Hàm này không gửi bài. Khi đúng tên tab và chế độ, thông báo cho người đăng biết nhóm đang nhận bài.
 

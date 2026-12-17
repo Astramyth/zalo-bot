@@ -24,7 +24,7 @@ def valid_time(value, now):
     return type(value) is int and now < value < 253402275600 and value % 60 == 0
 
 
-def plan_action(db, data, request_id, group, live, started, sources):
+def plan_action(db, data, request_id, groups, live, started, sources):
     now = int(time.time())
     source = data["spreadsheetId"] + "/" + data["gid"]
     action = data["action"]
@@ -33,14 +33,20 @@ def plan_action(db, data, request_id, group, live, started, sources):
         db.execute("""UPDATE schedules SET state=CASE WHEN due<? OR due<? THEN 'EXPIRED' ELSE 'DUE' END,
                       updated=? WHERE state IN ('PLANNED','DUE') AND due<=? AND wanted IS NULL
                       AND (state='PLANNED' OR due<?)""", (started, now-POLL_GRACE, now, now, started))
-        allowed = {"/".join(pair) for pair in sources}
-        plans = [dict(r) for r in db.execute("""SELECT id,source,unit,due,wanted,state,row_number AS idx
-                   FROM schedules WHERE target=? AND live=? AND state IN ('PLANNED','DUE','EXPIRED')
-                   ORDER BY due,updated,id""", (group, live)) if r["source"] in allowed]
+        # Apps Script polls once for all tabs, using the first tab's credentials.
+        allowed = {("/".join(pair), groups[pair[0]]) for pair in sources}
+        plans = []
+        for row in db.execute("""SELECT id,source,target,unit,due,wanted,state,row_number AS idx
+                   FROM schedules WHERE live=? AND state IN ('PLANNED','DUE','EXPIRED')
+                   AND (wanted IS NOT NULL OR state!='PLANNED') ORDER BY due,updated,id""", (live,)):
+            if (row["source"], row["target"]) in allowed:
+                plan = dict(row)
+                del plan["target"]
+                plans.append(plan)
         active = db.execute("SELECT count(*) FROM schedules WHERE state IN ('PLANNED','DUE','EXPIRED')").fetchone()[0]
-        return {"active": active, "plans": [p for p in plans if p["wanted"] is not None
-                                            or p["state"] != "PLANNED"]}
+        return {"active": active, "plans": plans}
 
+    group = groups[data["spreadsheetId"]]
     old = db.execute("SELECT * FROM schedules WHERE id=?", (request_id,)).fetchone()
     if old and (old["source"], old["target"], old["live"]) != (source, group, live):
         raise HTTPException(409)

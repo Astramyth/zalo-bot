@@ -2,7 +2,16 @@
 
 [Trang chủ](../README.md) · [Hướng dẫn sử dụng](huong-dan-su-dung.md) · [Kiểm thử](kiem-thu.md)
 
-Mỗi máy nhận bài từ các tab đã chọn và gửi vào một nhóm tại một thời điểm. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AH giữ kết quả kể cả khi chuyển trang.
+Một máy có thể nhận bài từ nhiều giỏ qua cùng một webhook. Mỗi file Google Sheets là một giỏ. Các tab đã chọn trong cùng file gửi vào cùng nhóm Zalo. Bot xử lý lần lượt từng bài. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AH giữ kết quả kể cả khi chuyển trang.
+
+## Chọn nhóm riêng cho từng giỏ
+
+1. Hủy hoặc chờ gửi xong lịch đang chờ của giỏ cần đổi nhóm trước khi dừng webhook. Trong **Kết nối**, chọn **Mỗi giỏ một nhóm**. Nếu giữ nguyên các tab, bạn không cần sửa Apps Script hoặc cài lại trigger.
+2. Đối chiếu ID file và số tab. Trỏ vào tên giỏ để xem các đường dẫn đầy đủ. Ví dụ với danh sách hiện tại, nhập nhóm HVB cho file có 2 tab và nhóm VHGP cho file có 3 tab. Dùng tên chính xác và duy nhất trên Zalo. Bạn có thể kiểm tra từng tên ở **Soạn bài → Kiểm tra nhóm**.
+3. Bấm **Bật webhook** để lưu chế độ và tên nhóm theo ID file trong `webhook-groups.json` trên máy. Đổi thứ tự đường dẫn vẫn giữ đúng nhóm. Giỏ mới có ô trống và cần nhập nhóm trước khi gửi thật. Khi chạy thử, xem nhóm dự kiến ở **Nhật ký kết nối**.
+4. Khi bật **Gửi thật**, đối chiếu từng cặp giỏ và nhóm trong hộp xác nhận. Muốn thử cả hai giỏ với **TEST BOT**, dừng webhook, bỏ chọn **Mỗi giỏ một nhóm** rồi nhập **TEST BOT** vào ô **Nhóm chung**. Luôn chọn đúng chế độ tương ứng trên Apps Script.
+
+Nếu đã lưu chế độ nhóm riêng, tham số khởi động `--live-group` sẽ mở trang **Kết nối** để bạn kiểm tra nhóm và tự bật gửi.
 
 ## Nâng cấp để hẹn giờ
 

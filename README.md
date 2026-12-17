@@ -2,6 +2,8 @@
 
 Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets hoặc từ ứng dụng Windows. Trên Sheet, để trống **AI** để gửi ngay hoặc nhập ngày giờ Việt Nam dạng `dd/MM/yyyy HH:mm` để hẹn. Tích **AG – ĐĂNG BÀI** và xem kết quả ở **AH**. Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch.
 
+Chọn [**Kết nối → Mỗi giỏ một nhóm**](docs/webhook.md#chọn-nhóm-riêng-cho-từng-giỏ) để gửi bài từ từng file Google Sheets vào nhóm Zalo riêng, kể cả bài hẹn giờ.
+
 Mở **Tổng quan** để xem biểu đồ, số lượt gửi thật, lỗi và tình trạng kết nối. Bấm vào số liệu để mở danh sách tương ứng. [Hướng dẫn đọc nhật ký và kiểm tra kết nối](docs/huong-dan-su-dung.md#theo-dõi-trên-máy-windows).
 
 **[Mở hướng dẫn sử dụng →](docs/huong-dan-su-dung.md)**

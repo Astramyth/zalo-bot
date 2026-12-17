@@ -119,11 +119,16 @@ def report_from_row(row):
 
 
 class Webhook:
-    def __init__(self, directory, url, group, live, executor, log, all_photos=False):
+    def __init__(self, directory, url, group: str | dict[str, str], live, executor, log, all_photos=False):
         self.sources = source_tabs(url)
-        self.group = " ".join(group.split())
-        if live and not self.group:
-            raise ValueError("Nhập nhóm nhận trước khi bật gửi thật.")
+        self.groups = {}
+        for file_id, _ in self.sources:
+            name = group if isinstance(group, str) else group.get(file_id, "")
+            self.groups[file_id] = " ".join(name.split())
+        if live and not all(self.groups.values()):
+            raise ValueError("Nhập đủ nhóm nhận cho từng giỏ trước khi bật gửi thật.")
+        names = set(self.groups.values())
+        self.destination = next(iter(names)) if len(names) == 1 else f"{len(names)} nhóm Zalo"
         self.live, self.all_photos = live, all_photos
         self.executor, self.log = executor, log
         self.key = secret_key(directory).encode("ascii")
@@ -222,12 +227,13 @@ class Webhook:
     def dispatch(self, request_id, data):
         action = data["action"]
         source = (data["spreadsheetId"], data["gid"])
+        group = self.groups[source[0]]
         with closing(self.connect()) as db:
             if action in ("PLAN", "CLOSE_PLAN", "POLL"):
                 db.execute("BEGIN IMMEDIATE")
                 if db.execute("SELECT 1 FROM jobs WHERE id=?", (request_id,)).fetchone():
                     raise HTTPException(409)
-                result = plan_action(db, data, request_id, self.group, self.live, self.started_at, self.sources)
+                result = plan_action(db, data, request_id, self.groups, self.live, self.started_at, self.sources)
                 db.commit()
                 return result
             existing = db.execute("SELECT * FROM jobs WHERE id=?", (request_id,)).fetchone()
@@ -238,7 +244,7 @@ class Webhook:
                     raise HTTPException(404)
                 return {"state": existing["state"], "detail": existing["detail"]}
             row = data["row"]
-            fingerprint = hashlib.sha256(json.dumps([source, self.group, self.live, row],
+            fingerprint = hashlib.sha256(json.dumps([source, group, self.live, row],
                                                      sort_keys=True).encode()).hexdigest()
             if existing:
                 if existing["fingerprint"] != fingerprint:
@@ -249,27 +255,27 @@ class Webhook:
             if action != "POST_UNIT":
                 raise HTTPException(404)
             db.execute("BEGIN IMMEDIATE")
-            check_plan(db, data, request_id, self.group, self.live)
+            check_plan(db, data, request_id, group, self.live)
             try:
                 report = report_from_row(row)
             except ValueError as error:
                 # Scheduled errors already appear in the ledger through CLOSE_PLAN.
                 if data.get("planDue") is None:
-                    rejected(db, request_id, row, self.group, self.live, str(error))
+                    rejected(db, request_id, row, group, self.live, str(error))
                     db.commit()
                 return {"state": "ERROR", "detail": str(error)}
-            if db.execute("SELECT 1 FROM jobs WHERE unit=? AND state IN ('QUEUED','READY','SENDING')",
-                          (report.unit,)).fetchone():
+            if db.execute("SELECT 1 FROM jobs WHERE unit=? AND target=? AND state IN ('QUEUED','READY','SENDING')",
+                          (report.unit, group)).fetchone():
                 raise HTTPException(409)
             db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?)",
-                       (request_id, fingerprint, "/".join(source), report.unit, self.group,
+                       (request_id, fingerprint, "/".join(source), report.unit, group,
                         self.live, "QUEUED", "Đang chờ", int(time.time())))
             db.execute("UPDATE schedules SET state='DISPATCHED',updated=? WHERE id=?",
                        (int(time.time()), request_id))
             db.commit()
             self.pending[request_id] = threading.Event()
             try:
-                self.executor.submit(self.process, request_id, report, time.monotonic())
+                self.executor.submit(self.process, request_id, report, group, time.monotonic())
             except RuntimeError:
                 self.pending.pop(request_id, None)
                 db.execute("DELETE FROM jobs WHERE id=?", (request_id,))
@@ -282,12 +288,12 @@ class Webhook:
         with closing(self.connect()) as db:
             db.execute("UPDATE jobs SET state=?, detail=? WHERE id=?", (state, detail, request_id))
 
-    def process(self, request_id, report, started):
+    def process(self, request_id, report, group, started):
         state, detail = "ERROR", "Không xử lý được yêu cầu."
         try:
             template = format_notice(report)
             if not self.live:
-                self.log(f"Chạy thử · {template.text}")
+                self.log(f"Chạy thử → {group or 'Chưa chọn nhóm'} · {template.text}")
                 state, detail = "TESTED", "Thử OK · chưa tải ảnh, chưa gửi Zalo"
                 return
             if not self.accepting or time.monotonic() - started > 120:
@@ -304,7 +310,7 @@ class Webhook:
                     return
                 self.update(request_id, "SENDING", "Đang gửi")
                 state, detail = "REVIEW", "Chưa xác nhận đủ chữ và ảnh. Kiểm tra nhóm trước khi thử lại."
-                run_zalo(group=self.group, template=template, photos=photos, unit_code=report.unit)
+                run_zalo(group=group, template=template, photos=photos, unit_code=report.unit)
                 state, detail = "SENT", "Đã gửi chữ và ảnh"
         except Exception as error:
             if state == "ERROR":
@@ -313,7 +319,7 @@ class Webhook:
         finally:
             try:
                 self.update(request_id, state, detail)
-                self.log(f"{report.unit} · {detail}")
+                self.log(f"{report.unit} → {group or 'Chưa chọn nhóm'} · {detail}")
             finally:
                 with self.lock:
                     self.pending.pop(request_id, None)

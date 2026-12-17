@@ -270,7 +270,7 @@ class NoticeWindow(QWidget):
             live = bot.live
             mode, tone = ("Gửi thật", "mint") if live else ("Chạy thử", "blue")
             chip(self.mode, "●  " + ("Mất tunnel" if lost else mode), "red" if lost else tone)
-            self.destination.setText(bot.group if live else "Không gửi Zalo")
+            self.destination.setText(bot.destination if live else "Không gửi Zalo")
             self.dashboard.connection(1, f"Cổng {bot.port}  ·  {len(bot.sources)} tab",
                                       "Mất tunnel" if lost else mode, "red" if lost else tone)
             stamp = bot.last_contact

@@ -14,6 +14,10 @@ from zalo_bot.ui.dashboard import vn
 from zalo_bot.ui.design import action, caption, panel
 
 
+def file_label(file_id):
+    return file_id if len(file_id) <= 12 else file_id[:6] + "…" + file_id[-4:]
+
+
 class WebhookDialog(QWidget):
     message = Signal(str)
     changed = Signal(str)
@@ -25,6 +29,7 @@ class WebhookDialog(QWidget):
         self.process = None
         self.app_dir = APP_DIR
         self.source_path = DATA_DIR / "webhook-tabs.txt"
+        self.groups_path = DATA_DIR / "webhook-groups.json"
         page = QHBoxLayout(self)
         page.setContentsMargins(0, 0, 0, 0)
         page.setSpacing(16)
@@ -61,15 +66,35 @@ class WebhookDialog(QWidget):
         buttons.addWidget(action("Sao chép Apps Script", self.copy_script, symbol="copy"))
         layout.addLayout(buttons)
         layout.addSpacing(6)
-        layout.addWidget(caption("Thiết lập gửi", "section"))
+        heading = QHBoxLayout()
+        heading.addWidget(caption("Nhóm nhận", "section"), 1)
+        self.separate = QCheckBox("Mỗi giỏ một nhóm")
+        heading.addWidget(self.separate)
+        layout.addLayout(heading)
         group = QHBoxLayout()
-        group.addWidget(caption("Nhóm nhận", "field"))
+        self.common_label = caption("Nhóm chung", "field")
+        group.addWidget(self.common_label)
         self.group = QLineEdit(parent.target())
         self.group.setAccessibleName("Nhóm nhận webhook")
         self.group.textEdited.connect(parent.group.setText)
         parent.group.textChanged.connect(lambda value: self.group.setText(value) if not self.bot else None)
         group.addWidget(self.group, 1)
         layout.addLayout(group)
+        self.routes = QTableWidget(0, 2)
+        self.routes.setAccessibleName("Nhóm Zalo theo giỏ hàng")
+        self.routes.setShowGrid(False)
+        self.routes.verticalHeader().hide()
+        self.routes.horizontalHeader().hide()
+        self.routes.verticalHeader().setDefaultSectionSize(46)
+        self.routes.horizontalHeader().setStretchLastSection(True)
+        self.routes.setColumnWidth(0, 145)
+        self.routes.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        layout.addWidget(self.routes)
+        self.route_error = caption("", "sendHint")
+        self.route_error.setWordWrap(True)
+        layout.addWidget(self.route_error)
+        self.group_inputs = {}
+        self.group_names = {}
         self.live = QCheckBox("Gửi thật vào nhóm đã chọn")
         self.quick = QCheckBox("Mở Cloudflare Quick Tunnel với URL công khai tạm thời")
         self.quick.setChecked(True)
@@ -102,6 +127,55 @@ class WebhookDialog(QWidget):
         self.message.connect(self.logs.appendPlainText)
         self.message.connect(self.log_summary)
         self.changed.connect(parent.webhook_changed)
+        if self.groups_path.exists():
+            try:
+                saved = json.loads(self.groups_path.read_text(encoding="utf-8"))
+                if (not isinstance(saved["groups"], dict) or type(saved["separate"]) is not bool
+                        or not all(isinstance(v, str) for v in saved["groups"].values())):
+                    raise ValueError
+                self.group_names = saved["groups"]
+                self.separate.setChecked(saved["separate"])
+            except (OSError, ValueError, KeyError, TypeError):
+                self.separate.setChecked(True)
+                self.logs.appendPlainText("Không đọc được webhook-groups.json. Nhập lại nhóm cho từng giỏ.")
+        self.separate.toggled.connect(self.refresh_groups)
+        self.url.textChanged.connect(self.refresh_groups)
+        self.refresh_groups()
+
+    def refresh_groups(self):
+        separate = self.separate.isChecked()
+        self.common_label.setVisible(not separate)
+        self.group.setVisible(not separate)
+        self.route_error.hide()
+        self.routes.hide()
+        if not separate:
+            return
+        try:
+            tabs = source_tabs(self.url.toPlainText())
+        except ValueError as error:
+            self.route_error.setText(str(error))
+            self.route_error.show()
+            return
+        files = {}
+        for file_id, gid in tabs:
+            files.setdefault(file_id, []).append(gid)
+        self.group_inputs.clear()
+        self.routes.setRowCount(0)
+        self.routes.setRowCount(len(files))
+        self.routes.setFixedHeight(46 * min(len(files), 3) + 2)
+        for index, (file_id, gids) in enumerate(files.items()):
+            title = f"Giỏ {index + 1} · {len(gids)} tab"
+            item = QTableWidgetItem(f"{title}\n{file_label(file_id)}")
+            item.setToolTip("\n".join(f"https://docs.google.com/spreadsheets/d/{file_id}/edit#gid={gid}"
+                                      for gid in gids))
+            self.routes.setItem(index, 0, item)
+            edit = QLineEdit(self.group_names.get(file_id, ""))
+            edit.textChanged.connect(lambda name, key=file_id: self.group_names.update({key: name}))
+            edit.setPlaceholderText("Tên nhóm Zalo")
+            edit.setAccessibleName(f"Nhóm nhận {title}")
+            self.routes.setCellWidget(index, 1, edit)
+            self.group_inputs[file_id] = edit
+        self.routes.show()
 
     def show_contacts(self, running):
         self.contacts.setVisible(bool(running))
@@ -116,7 +190,7 @@ class WebhookDialog(QWidget):
         self.contact_rows = rows
         self.contacts.setRowCount(len(rows))
         for i, ((file_id, gid), stamp) in enumerate(rows):
-            for j, value in enumerate((file_id[:5] + "…" + file_id[-3:], gid,
+            for j, value in enumerate((file_label(file_id), gid,
                                        vn(stamp, "%d/%m %H:%M") if stamp else "Chưa nhận")):
                 cell = QTableWidgetItem(value)
                 cell.setToolTip(f"https://docs.google.com/spreadsheets/d/{file_id}/edit#gid={gid}")
@@ -153,25 +227,31 @@ class WebhookDialog(QWidget):
         if self.bot:
             self.stop()
             return
-        live = self.live.isChecked()
-        group = self.owner.target()
-        if live and QMessageBox.question(
-            self, "Bật gửi thật?", f"Mỗi yêu cầu hợp lệ sẽ tự gửi chữ và ảnh vào “{group}”. Tiếp tục?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No
-        ) != QMessageBox.StandardButton.Yes:
-            return
         self.start_server()
 
-    def start_server(self):
+    def start_server(self, *, confirm=True):
         parent = self.owner
-        live, group = self.live.isChecked(), parent.target()
+        live = self.live.isChecked()
+        separate = self.separate.isChecked()
+        group = self.group_names if separate else parent.target()
         urls = self.url.toPlainText().strip()
         try:
             bot = Webhook(DATA_DIR, urls, group, live, parent.executor, self.message.emit,
                           parent.all_photos.isChecked())
+            summary = "\n".join(f"Giỏ {i} ({file_label(key)}) → {value or 'Chưa chọn nhóm'}"
+                                for i, (key, value) in enumerate(bot.groups.items(), 1))
+            if live and confirm and QMessageBox.question(
+                self, "Bật gửi thật?", f"Bot sẽ tự gửi chữ và ảnh theo cấu hình sau.\n\n{summary}\n\nTiếp tục?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No
+            ) != QMessageBox.StandardButton.Yes:
+                return
             bot.start()
             try:
                 self.source_path.write_text(urls, encoding="utf-8")
+                settings = {"separate": separate, "groups": {key: self.group_names.get(key, "") for key in bot.groups}}
+                temp = self.groups_path.with_suffix(".tmp")
+                temp.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+                temp.replace(self.groups_path)
             except OSError:
                 bot.stop()
                 raise
@@ -180,13 +260,13 @@ class WebhookDialog(QWidget):
             QMessageBox.warning(self, "Không bật được webhook", str(error))
             return
         self.bot = bot
-        for control in (self.url, self.live, self.quick, self.group):
+        for control in (self.url, self.live, self.quick, self.group, self.separate, self.routes):
             control.setEnabled(False)
         self.toggle.setText("Dừng webhook")
         self.changed.emit("Webhook · Gửi thật" if live else "Webhook · Thử")
-        mode = f"Gửi thật → {group}" if live else "Chạy thử · không gửi Zalo"
+        mode = f"Gửi thật → {bot.destination}" if live else "Chạy thử · không gửi Zalo"
         self.status.setText(f"{mode} · {len(bot.sources)} tab · 127.0.0.1:{PORT}")
-        self.logs.appendPlainText("Đã bật webhook · " + mode)
+        self.logs.appendPlainText("Đã bật webhook · " + mode + "\n" + summary)
         self.address.setText(f"http://127.0.0.1:{PORT}{PATH}")
         if self.quick.isChecked():
             self.start_tunnel()
@@ -246,7 +326,7 @@ class WebhookDialog(QWidget):
             process.deleteLater()
         self.address.clear()
         self.live.setChecked(False)
-        for control in (self.url, self.live, self.quick, self.group):
+        for control in (self.url, self.live, self.quick, self.group, self.separate, self.routes):
             control.setEnabled(True)
         self.group.setText(self.owner.target())
         self.toggle.setText("Bật webhook")

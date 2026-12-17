@@ -30,7 +30,9 @@ Bot lấy mã căn, loại căn, hai diện tích và giá trước VAT từ dò
 💵 Giá trước VAT: 9,320 tỷ
 ```
 
-Với VHHVB, bot lấy ảnh căn và các ảnh trong thư mục con VAY, chẳng hạn VAY 70%. Chọn **Tất cả ảnh từ Drive** nếu muốn lấy thêm các ảnh khác ở thư mục chính của căn. Bot bỏ qua thư mục CŨ.
+**Ảnh căn và phiếu vay.** Với VHGP và VHHVB, bot mở thư mục ở cột **Hình căn PTG**, lấy hình căn trước, sau đó lấy các ảnh có chữ **Vay** trong tên và các ảnh trong thư mục con bắt đầu bằng **Vay**. Bot bỏ qua tệp và thư mục đánh dấu **Cũ** hoặc **Old**.
+
+Ví dụ, căn VHGP có **TT Vay LSCĐ** và bốn phiếu trong **Vay HTLS 70%** sẽ có tổng cộng 6 ảnh, tính cả hình căn. Các kỳ hạn tùy theo từng căn. Chọn **Tất cả ảnh từ Drive** để lấy thêm **TT Chuẩn**, **TT Sớm** và các ảnh khác ở thư mục chính. Nếu ô chứa link trực tiếp đến một tệp ảnh, bot chỉ lấy tệp đó.
 
 ### Hẹn giờ, đổi giờ và hủy
 
@@ -98,5 +100,5 @@ Dùng khi cần xem trước hoặc chọn ảnh trên máy. **Nút Gửi thông
 2. Dán URL nguồn HTTPS mà bot có thể đọc hoặc chọn lại nguồn trong lịch sử, bấm **Quét nguồn**. Xem tab **Kiểm tra nguồn** nếu thiếu trường dữ liệu.
 3. Trong **Dự án**, chọn một dòng đọc được rồi bấm **Đọc căn đã chọn**. Nếu đã biết mã căn, nhập mã rồi bấm **Đọc dữ liệu**.
 4. Kiểm tra mã căn, giá, diện tích và tình trạng giỏ. Chỉ điền **View** khi đã xác minh. Trạng thái giỏ ở chế độ thủ công cần người gửi tự đối chiếu.
-5. Mặc định bot lấy ảnh chính. Dùng **Chọn ảnh khác** để chọn tệp trên máy hoặc **Tất cả ảnh từ Drive** để lấy thêm ảnh PNG, JPEG và WebP trong thư mục căn. Bấm **Xem trước ảnh** để kiểm tra thứ tự. Nếu có ảnh không muốn gửi, chẳng hạn ảnh phương án thanh toán, hãy chọn lại ảnh.
+5. Bấm **Xem trước ảnh** để kiểm tra ảnh căn và các phiếu vay. Dùng **Chọn ảnh khác** để chọn tệp trên máy hoặc **Tất cả ảnh từ Drive** để lấy thêm ảnh PNG, JPEG và WebP trong thư mục căn.
 6. Bấm **Gửi thông báo**, đọc lại tên nhóm và nội dung rồi chọn **Gửi** hoặc **Hủy**. Kiểm tra tin chữ, ảnh chính và các ảnh phụ trong nhóm. Nếu lỗi giữa chừng, đối chiếu phần đã nhận trước khi gửi bổ sung.

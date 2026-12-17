@@ -204,11 +204,17 @@ class WebhookTests(unittest.TestCase):
         for empty in ("", " - ", "—", "0"):
             self.assertEqual(report_from_row(dict(ROW, promotion=empty)), report_from_row(ROW))
         report = report_from_row(dict(ROW, areaType="tim", kind="Shop", net="99.2", building="", promotion="  CK  5% "))
-        self.assertIn("Ưu đãi: CK 5%", report.message)
+        self.assertIn("🎁 CK 5%", report.message)
         self.assertIn("Diện tích: 120,5 m²", report.message)
         self.assertNotIn("Diện tích đất", report.message)
         self.assertIn("Loại căn: Shop", report.message)
         self.assertIn("99,2 m² thông thủy", report.message)
+
+    def test_vhgp_loan_photos_with_existing_and_new_scripts(self):
+        tim = dict(ROW, areaType="tim", net="87", building="")
+        for flag in ("no", "yes"):
+            self.assertTrue(report_from_row(dict(tim, loans=flag)).loan_photos)
+        self.assertFalse(report_from_row(dict(ROW, loans="no")).loan_photos)
 
     def test_duplicate_pending_and_changed_snapshot(self):
         self.hook.live = True
@@ -281,7 +287,7 @@ for (const [header, stock, photo] of [[8,22,24],[9,21,22],[9,19,20]]) {
   const read = ()=>snapshot_(sheet,header+1);
   assert.deepEqual(read(),{unit:'BE501.S04',project:'Beverly',areaType:'tim',kind:'Shop',area:'117.2',
     building:'',net:'109.4',title:'',policy:'',description:'',contact:'',price:'31752133033',photo:'https://drive.google.com/drive/folders/example',
-    stock:'',blocked:'no',promotion:'',loans:'no'});
+    stock:'',blocked:'no',promotion:'',loans:'yes'});
   colors[2]='#ffffff';
   assert.equal(read().stock,'Check Admin');
   colors[stock-1]='#ff0000';
@@ -359,6 +365,6 @@ console.log(JSON.stringify(wire));
         self.assertEqual(self.request("STATUS", spreadsheetId="other", gid="456")[1]["state"], "TESTED")
         self.assertIn("Tin mới\n\n🏢 Mã căn: VK4-83", self.logs[0])
         self.assertIn("120,5 m² đất - 215 m² xây dựng", self.logs[0])
-        self.assertIn("📋 CSBH: CS 1\n🎁 Ưu đãi: CK 5%\n📝 Mô tả: Gần biển\n\n📞 Liên hệ: 01234", self.logs[0])
+        self.assertIn("📋 CS 1\n🎁 CK 5%\n📝 Gần biển\n\n📞 Liên hệ: 01234", self.logs[0])
         self.assertNotIn("Bỏ qua", self.logs[0])
         self.sender.assert_not_called()

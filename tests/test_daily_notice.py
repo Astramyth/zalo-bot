@@ -249,8 +249,8 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertEqual(notice("CK 5%"), (
             "Tin mới\n\n🏢 Mã căn: BE601.S03\n🏬 Loại căn: Shop\n"
             "📐 Diện tích: 89,9 m² tim tường - 83,5 m² thông thủy\n💵 Giá trước VAT: 14,555 tỷ\n\n"
-            "📋 CSBH: Trả chậm\n🎁 Ưu đãi: CK 5%\n📝 Mô tả: Gần trường\n\n📞 Liên hệ: 01234"))
-        self.assertNotIn("Ưu đãi:", notice(""))
+            "📋 Trả chậm\n🎁 CK 5%\n📝 Gần trường\n\n📞 Liên hệ: 01234"))
+        self.assertNotIn("🎁", notice(""))
         self.assertNotIn("Cũ", notice(""))
 
     def test_promotion_uses_its_own_header_and_skips_placeholders(self):
@@ -263,8 +263,8 @@ class DailyNoticeTest(unittest.TestCase):
             self.assertEqual(build_notice(sheet(empty), "BE601.S03"), plain)
         html = sheet(" CK 5% <br> &amp; quà tặng ")
         report = parse_shop(html, "BE601.S03")
-        self.assertEqual(report.message, plain + "\n\n🎁 Ưu đãi: CK 5% & quà tặng")
-        self.assertIn("CK 5% &amp; quà tặng", format_notice(report).html)
+        self.assertEqual(report.message, plain + "\n\n🎁 CK 5% & quà tặng")
+        self.assertIn("<p>🎁 CK 5% &amp; quà tặng</p>", format_notice(report).html)
         with patch("zalo_bot.integrations.data_sources.read_html", return_value=sheet("-")):
             scan = scan_source("https://example.com/inventory")
         self.assertIn(("Chương trình ưu đãi", "0/1 dòng có ưu đãi"), scan.checks)
@@ -434,8 +434,7 @@ class DailyNoticeTest(unittest.TestCase):
     def test_template_escapes_description_and_uses_zalo_palette_for_headings(self):
         report = parse_shop(shop_sheet(), "BE601.S03")
         template = format_notice(report, "Gần trường & công viên", "View <hồ>")
-        self.assertIn("Mô tả: Gần trường & công viên", template.text)
-        self.assertIn("View: View <hồ>", template.text)
+        self.assertIn("📝 Gần trường & công viên · View: View <hồ>", template.text)
         self.assertIn('<strong><span style="color:#15a85f">14,554 tỷ</span></strong>', template.html)
         self.assertIn('<strong><span style="color:#db342e">BE601.S03</span></strong>', template.html)
         self.assertIn("Gần trường &amp; công viên", template.html)
@@ -520,6 +519,7 @@ class DailyNoticeTest(unittest.TestCase):
                             '<a href="https://www.google.com/url?q=https%3A%2F%2Fdrive.google.com%2Fdrive%2Ffolders%2Fabc123&amp;ust=100">BE601.S03</a></td></tr>')
         report = parse_shop(html, "BE601.S03")
         self.assertEqual(report.photo_link, DriveItem("folder", "abc123"))
+        self.assertTrue(report.loan_photos)
         self.assertEqual(report, parse_shop(html.replace("ust=100", "ust=200"), "BE601.S03"))
         self.assertIsNone(drive_item("https://www.google.com/url?q=https://example.com/unit.png"))
 
@@ -575,6 +575,34 @@ class DailyNoticeTest(unittest.TestCase):
             for photo in base.iterdir():
                 photo.unlink()
             base.rmdir()
+
+    def test_vhgp_includes_root_and_folder_loans_even_in_beverly_fallback(self):
+        report = replace(parse_shop(shop_sheet(), "BE601.S03"), photo_link=DriveItem("folder", "empty"))
+        folders = {
+            "empty": [],
+            "unit": [("hình căn.jpg", DriveItem("file", "main")), ("tt sớm.jpg", DriveItem("file", "early")),
+                     ("tt chuẩn.jpg", DriveItem("file", "normal")), ("tt vay lscđ.jpg", DriveItem("file", "fixed")),
+                     ("vay htls 70%", DriveItem("folder", "loan")), ("vay cũ", DriveItem("folder", "old")),
+                     ("tt vay cũ.jpg", DriveItem("file", "old-file"))],
+            "loan": [(f"{n}t.jpg", DriveItem("file", str(n))) for n in (36, 18, 30, 20)]
+                    + [("tt vay.jpg", DriveItem("file", "fixed"))],
+        }
+        with (
+            patch("zalo_bot.integrations.project_photos.folder_entries", side_effect=lambda f: folders[f.identifier]),
+            patch("zalo_bot.integrations.project_photos.find_beverly_folder",
+                  return_value=DriveItem("folder", "unit")) as fallback,
+            patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier),
+        ):
+            loans = ("fixed", "18", "20", "30", "36")
+            for source in ("empty", "unit"):
+                current = replace(report, photo_link=DriveItem("folder", source))
+                self.assertEqual(fetch_project_photos(current, "."), ("main", *loans))
+                self.assertEqual(fetch_project_photos(current, ".", True), ("main", "normal", "early", *loans))
+            folders["loan"] = []
+            fallback.reset_mock()
+            with self.assertRaisesRegex(ValueError, "Không đọc được ảnh vay"):
+                fetch_project_photos(current, ".")
+            fallback.assert_not_called()
 
     def test_loan_folder_follows_unit_photo_without_archived_or_duplicate_images(self):
         report = replace(parse_shop(shop_sheet(), "BE601.S03"), area_label="Diện tích đất", loan_photos=True,

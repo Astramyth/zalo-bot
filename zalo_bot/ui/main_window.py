@@ -449,7 +449,7 @@ class NoticeWindow(QWidget):
         column.addWidget(self.preview, 1)
 
         self.all_photos = QCheckBox("Tất cả ảnh từ Drive")
-        self.all_photos.setToolTip("VHHVB luôn kèm ảnh trong thư mục VAY. Tích để lấy thêm ảnh khác ở thư mục căn.")
+        self.all_photos.setToolTip("VHGP và VHHVB tự kèm phiếu vay. Tích để lấy thêm ảnh khác như TT Chuẩn và TT Sớm.")
         self.all_photos.toggled.connect(self.photo_mode_changed)
         column.addWidget(self.all_photos)
         attachments = QHBoxLayout()

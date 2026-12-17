@@ -104,25 +104,32 @@ def folder_entries(folder):
             yield normalize("NFC", anchor.get_text(" ", strip=True)).casefold(), item
 
 
-def folder_photos(folder, unit, *, include_loans=False, main_only=False):
-    listing = list(folder_entries(folder))
-    entries = {item: name for name, item in listing
-               if item.kind == "file" and Path(name).suffix in PHOTO_EXTENSIONS}
+def archived(name):
+    return bool(re.search(r"(?:^|[\W_])(?:cũ|old)(?:$|[\W_])", name))
+
+
+def photo_entries(listing):
+    return [(name, item) for name, item in listing
+            if item.kind == "file" and Path(name).suffix in PHOTO_EXTENSIONS and not archived(name)]
+
+
+def select_photos(listing, unit, *, include_loans=False, main_only=False):
+    entries = {item: name for name, item in photo_entries(listing)}
     main_names = {"hình căn", unit.casefold(), f"hình căn {unit.casefold()}"}
     photos = sorted(((Path(name).stem not in main_names, name, item) for item, name in entries.items()),
                     key=lambda entry: (entry[0], entry[1], entry[2].identifier))
+    if (main_only or include_loans) and sum(not extra for extra, _, _ in photos) != 1:
+        raise ValueError("Drive không hiện đúng một tệp Hình Căn cho mã này.")
     if main_only:
-        photos = [entry for entry in photos if not entry[0]]
-        if len(photos) != 1:
-            raise ValueError("Drive không hiện đúng một tệp Hình Căn cho mã này.")
+        # VHGP also stores TT Vay LSCĐ beside the unit image.
+        photos = [entry for entry in photos if not entry[0] or
+                  (include_loans and re.search(r"(?:^|[\W_])vay(?:$|[\W_])", entry[1]))]
     if include_loans:
         seen = {item.identifier for _, _, item in photos}
         for name, child in sorted(listing, key=lambda pair: pair[0]):
-            if child.kind != "folder" or not re.match(r"^vay\b", name) or re.search(r"\b(cũ|old)\b", name):
+            if child.kind != "folder" or not re.match(r"^vay(?:$|[\W_])", name) or archived(name):
                 continue
-            loans = sorted(((label, item) for label, item in folder_entries(child)
-                            if item.kind == "file" and Path(label).suffix in PHOTO_EXTENSIONS),
-                           key=lambda pair: pair[0])
+            loans = sorted(photo_entries(folder_entries(child)), key=lambda pair: pair[0])
             if not loans:
                 raise ValueError(f"Không đọc được ảnh vay trong {name} của căn {unit}.")
             for label, item in loans:
@@ -132,11 +139,12 @@ def folder_photos(folder, unit, *, include_loans=False, main_only=False):
     return photos
 
 
+def folder_photos(folder, unit, *, include_loans=False, main_only=False):
+    return select_photos(list(folder_entries(folder)), unit, include_loans=include_loans, main_only=main_only)
+
+
 def select_unit_image(folder, unit):
-    candidates = [item for is_extra, _, item in folder_photos(folder, unit) if not is_extra]
-    if len(candidates) != 1:
-        raise ValueError("Drive không hiện đúng một tệp Hình Căn cho mã này.")
-    return candidates[0]
+    return folder_photos(folder, unit, main_only=True)[0][2]
 
 
 def download_photo(item, unit, directory, number=None):
@@ -173,24 +181,28 @@ def fetch_project_photo(report, directory):
 
 def fetch_project_photos(report, directory, all_photos=False):
     source = report.photo_link
-    # HVB stores loan schedules in sibling VAY folders beside the unit image.
-    loans = report.loan_photos and source and source.kind == "folder"
-    if not all_photos and not loans:
+    if not all_photos and not report.loan_photos:
         return (fetch_project_photo(report, directory),)
     if source and source.kind == "file":
         return (download_photo(source, report.unit, directory),)
 
-    entries = []
+    # Only fall back for an unavailable or empty root, never for a failed loan subfolder.
+    listing = []
+    source_error = None
     if source:
         try:
-            entries = folder_photos(source, report.unit, include_loans=loans, main_only=not all_photos)
-        except ValueError:
+            listing = list(folder_entries(source))
+        except ValueError as error:
             if report.project.casefold() not in {"beverly", "the beverly"}:
                 raise
-    if not entries:
+            source_error = error
+    if not listing:
         fallback = find_beverly_folder(report)
         if fallback and fallback != source:
-            entries = folder_photos(fallback, report.unit)
+            listing = list(folder_entries(fallback))
+        elif source_error:
+            raise source_error
+    entries = select_photos(listing, report.unit, include_loans=report.loan_photos, main_only=not all_photos)
     if not entries:
         raise ValueError(f"Không tìm được ảnh trong thư mục Drive của căn {report.unit}.")
 

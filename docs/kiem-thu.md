@@ -20,6 +20,7 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 1. Dùng **Quét nguồn** trên bản sao HVB. Thử một căn để trống AB–AF và một căn có đủ năm trường. Kiểm tra tiêu đề, CSBH, ưu đãi từ AD, mô tả và liên hệ. Đối chiếu giá theo tỷ, ba số thập phân. Với VK4-83 kiểm tra ảnh chính và 5 ảnh vay, không lấy thư mục CŨ.
 2. Kiểm tra GHC với một căn Bạch Vân. Đối chiếu mã căn, diện tích đất và diện tích xây dựng. Nếu thiếu link Drive, ứng dụng vẫn xem được nội dung, còn webhook phải báo thiếu ảnh.
 3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, **DT TT**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
+4. Trên tab Shop CĐT của VHGP, đối chiếu **BE601.S11** với thư mục Drive. Mặc định phải có hình căn, TT Vay LSCĐ và các phiếu 18T, 24T, 30T, 36T trong Vay HTLS 70%. Bật **Tất cả ảnh từ Drive** để kiểm tra có thêm TT Chuẩn và TT Sớm. Thử **BE601.S03** để kiểm tra thư mục dự phòng Beverly khi link gốc trống.
 
 ### Kiểm tra checkbox trên bản sao HVB
 

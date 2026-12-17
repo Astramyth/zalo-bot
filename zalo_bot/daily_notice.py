@@ -114,8 +114,8 @@ def format_notice(report, description="", view=""):
     details = clean_text(description) or report.description
     if clean_text(view):
         details = " · ".join(filter(None, (details, f"View: {clean_text(view)}")))
-    extras = [(TextRun(f"{label}: ", True), TextRun(value))
-              for label, value in (("📋 CSBH", report.policy), ("🎁 Ưu đãi", report.promotion), ("📝 Mô tả", details))
+    extras = [(TextRun(f"{emoji} {value}"),)
+              for emoji, value in (("📋", report.policy), ("🎁", report.promotion), ("📝", details))
               if value]
     if extras:
         lines.extend([(), *extras])
@@ -223,8 +223,9 @@ def parse_shop_row(cells, unit_code, headers, indexes, stock_colors, source):
                       promotion=promotion_text(field("offer" if "offer" in indexes else "promotion")),
                       title=field("title"), policy=field("policy"), description=field("description"),
                       contact=field("contact"),
-                      loan_photos=area_label == "Diện tích đất" and
-                      any(h.casefold().startswith("vay htls") for h in headers) and "title" in indexes)
+                      loan_photos=(area_label == "Diện tích tim tường" and "net_area" in indexes) or
+                      (area_label == "Diện tích đất" and "title" in indexes and
+                       any(h.casefold().startswith("vay htls") for h in headers)))
 
 
 def assess_notice_units(sheet, headers, indexes, rows):

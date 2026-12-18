@@ -66,7 +66,7 @@ class DashboardTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
         from zalo_bot.ui.main_window import NoticeWindow
         app = QApplication.instance() or QApplication([])
-        with (patch.object(NoticeWindow, "refresh_account"), patch.object(NoticeWindow, "refresh_source_history"),
+        with (patch.object(NoticeWindow, "refresh_account"),
               patch("zalo_bot.ui.main_window.DATA_DIR", self.path.parent),
               patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.path.parent)):
             window = NoticeWindow()
@@ -75,8 +75,11 @@ class DashboardTests(unittest.TestCase):
                 window.open_webhook()
                 self.assertIs(window.pages.currentWidget(), window.webhook)
                 self.assertFalse(window.webhook.live.isChecked())
-                window.group.setText("Team")
-                self.assertEqual(window.webhook.group.text(), "Team")
+                self.assertEqual(window.titles, ["Tổng quan", "Lịch đăng bài", "Nhật ký", "Kết nối"])
+                self.assertEqual(window.pages.count(), 4)
+                window.view_metric(3)
+                self.assertIs(window.pages.currentWidget(), window.schedules)
+                self.assertEqual(window.schedules.filter.currentIndex(), 1)
                 page = window.activity
                 events = [Entry(self.now, state, code, "Team", "Hẹn giờ", "reason", True)
                           for code, state in [("A1", "SENT"), ("B2", "REVIEW"), ("B3", "ERROR")]]

@@ -16,16 +16,20 @@ def main():
 
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     window = NoticeWindow()
     window.show()
     if len(sys.argv) == 3 and sys.argv[1] == "--live-group" and sys.argv[2].strip():
-        window.group.setText(sys.argv[2])
+        sources = window.webhook.sources
         window.webhook.quick.setChecked(False)
-        if window.webhook.separate.isChecked():
+        if sources.separate or not sources.files:
             window.open_webhook()
-            window.webhook.logs.appendPlainText("Đang dùng nhóm riêng. Kiểm tra từng giỏ rồi bật webhook.")
+            window.webhook.logs.appendPlainText("Kiểm tra nguồn và nhóm nhận rồi bật webhook.")
         else:
+            sources.groups = dict.fromkeys(sources.files, " ".join(sys.argv[2].split()))
+            sources.saved = sources.groups.copy()
+            sources.select_source()
+            window.webhook.show_routes()
             window.webhook.live.setChecked(True)
             window.webhook.start_server(confirm=False)
     return app.exec()

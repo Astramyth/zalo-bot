@@ -1,0 +1,295 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T04:00:13.220Z",
+  "title": "Giao diện Zalo Bot",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Xanh lam",
+        "tonalRamp": [
+          "oklch(15% 0.0551 261.1)",
+          "oklch(26% 0.0983 261.1)",
+          "oklch(38% 0.1495 261.1)",
+          "oklch(49% 0.1966 261.1)",
+          "oklch(61% 0.1770 261.1)",
+          "oklch(72% 0.1377 261.1)",
+          "oklch(84% 0.0846 261.1)",
+          "oklch(95% 0.0256 261.1)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Trắng",
+        "tonalRamp": [
+          "oklch(15% 0.0000 146.3)",
+          "oklch(26% 0.0000 146.3)",
+          "oklch(38% 0.0000 146.3)",
+          "oklch(49% 0.0000 146.3)",
+          "oklch(61% 0.0000 146.3)",
+          "oklch(72% 0.0000 146.3)",
+          "oklch(84% 0.0000 146.3)",
+          "oklch(95% 0.0000 146.3)"
+        ]
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "Xám nền",
+        "tonalRamp": [
+          "oklch(15% 0.0013 258.3)",
+          "oklch(26% 0.0023 258.3)",
+          "oklch(38% 0.0034 258.3)",
+          "oklch(49% 0.0045 258.3)",
+          "oklch(61% 0.0041 258.3)",
+          "oklch(72% 0.0032 258.3)",
+          "oklch(84% 0.0019 258.3)",
+          "oklch(95% 0.0006 258.3)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Xanh đen",
+        "tonalRamp": [
+          "oklch(15% 0.0122 259.7)",
+          "oklch(26% 0.0217 259.7)",
+          "oklch(38% 0.0330 259.7)",
+          "oklch(49% 0.0434 259.7)",
+          "oklch(61% 0.0391 259.7)",
+          "oklch(72% 0.0304 259.7)",
+          "oklch(84% 0.0187 259.7)",
+          "oklch(95% 0.0056 259.7)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Xám xanh",
+        "tonalRamp": [
+          "oklch(15% 0.0113 256.4)",
+          "oklch(26% 0.0201 256.4)",
+          "oklch(38% 0.0306 256.4)",
+          "oklch(49% 0.0403 256.4)",
+          "oklch(61% 0.0362 256.4)",
+          "oklch(72% 0.0282 256.4)",
+          "oklch(84% 0.0173 256.4)",
+          "oklch(95% 0.0052 256.4)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Viền nhạt",
+        "tonalRamp": [
+          "oklch(15% 0.0044 257.2)",
+          "oklch(26% 0.0078 257.2)",
+          "oklch(38% 0.0118 257.2)",
+          "oklch(49% 0.0156 257.2)",
+          "oklch(61% 0.0140 257.2)",
+          "oklch(72% 0.0109 257.2)",
+          "oklch(84% 0.0067 257.2)",
+          "oklch(95% 0.0020 257.2)"
+        ]
+      },
+      "selected": {
+        "role": "primary",
+        "displayName": "Lam nhạt",
+        "tonalRamp": [
+          "oklch(15% 0.0068 259.8)",
+          "oklch(26% 0.0121 259.8)",
+          "oklch(38% 0.0183 259.8)",
+          "oklch(49% 0.0241 259.8)",
+          "oklch(61% 0.0217 259.8)",
+          "oklch(72% 0.0169 259.8)",
+          "oklch(84% 0.0104 259.8)",
+          "oklch(95% 0.0031 259.8)"
+        ]
+      },
+      "mint": {
+        "role": "secondary",
+        "displayName": "Xanh lá",
+        "tonalRamp": [
+          "oklch(15% 0.0306 161.5)",
+          "oklch(26% 0.0546 161.5)",
+          "oklch(38% 0.0830 161.5)",
+          "oklch(49% 0.1092 161.5)",
+          "oklch(61% 0.0983 161.5)",
+          "oklch(72% 0.0764 161.5)",
+          "oklch(84% 0.0469 161.5)",
+          "oklch(95% 0.0142 161.5)"
+        ]
+      },
+      "coral": {
+        "role": "secondary",
+        "displayName": "Đỏ",
+        "tonalRamp": [
+          "oklch(15% 0.0501 22.2)",
+          "oklch(26% 0.0895 22.2)",
+          "oklch(38% 0.1360 22.2)",
+          "oklch(49% 0.1790 22.2)",
+          "oklch(61% 0.1611 22.2)",
+          "oklch(72% 0.1253 22.2)",
+          "oklch(84% 0.0770 22.2)",
+          "oklch(95% 0.0233 22.2)"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "Hổ phách",
+        "tonalRamp": [
+          "oklch(15% 0.0313 61.5)",
+          "oklch(26% 0.0558 61.5)",
+          "oklch(38% 0.0849 61.5)",
+          "oklch(49% 0.1116 61.5)",
+          "oklch(61% 0.1005 61.5)",
+          "oklch(72% 0.0782 61.5)",
+          "oklch(84% 0.0480 61.5)",
+          "oklch(95% 0.0145 61.5)"
+        ]
+      },
+      "lilac": {
+        "role": "secondary",
+        "displayName": "Tím",
+        "tonalRamp": [
+          "oklch(15% 0.0355 281.6)",
+          "oklch(26% 0.0635 281.6)",
+          "oklch(38% 0.0965 281.6)",
+          "oklch(49% 0.1270 281.6)",
+          "oklch(61% 0.1143 281.6)",
+          "oklch(72% 0.0889 281.6)",
+          "oklch(84% 0.0546 281.6)",
+          "oklch(95% 0.0165 281.6)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Tên trang",
+        "purpose": "Tên trang"
+      },
+      "title": {
+        "displayName": "Tên khu vực",
+        "purpose": "Tên khu vực"
+      },
+      "body": {
+        "displayName": "Văn bản và dữ liệu",
+        "purpose": "Văn bản và dữ liệu"
+      },
+      "label": {
+        "displayName": "Nhãn trường, điều hướng và thẻ nguồn",
+        "purpose": "Nhãn trường, điều hướng và thẻ nguồn"
+      },
+      "small": {
+        "displayName": "Ghi chú và thời điểm",
+        "purpose": "Ghi chú và thời điểm"
+      },
+      "metric": {
+        "displayName": "Số liệu tổng quan",
+        "purpose": "Số liệu tổng quan"
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "Bảng hoạt động thu gọn",
+        "value": "855px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "refersTo": "button-primary",
+      "kind": "button",
+      "name": "Nút chính",
+      "description": "Thay đổi trạng thái webhook.",
+      "html": "<button class=\"ds-button-primary\">Bật webhook</button>",
+      "css": ".ds-button-primary{font:600 13px 'Segoe UI',sans-serif;min-height:37px;padding:0 12px;border-radius:7px;cursor:pointer;color:white;background:#175bd3;border:1px solid #175bd3}.ds-button-primary:hover{background:#114fbf}.ds-button-primary:active{background:#12439c}.ds-button-primary:focus-visible{outline:1px solid #175bd3;outline-offset:1px}"
+    },
+    {
+      "refersTo": "button-secondary",
+      "kind": "button",
+      "name": "Nút phụ",
+      "description": "Kiểm tra tên nhóm.",
+      "html": "<button class=\"ds-button-secondary\">Kiểm tra</button>",
+      "css": ".ds-button-secondary{font:600 13px 'Segoe UI',sans-serif;min-height:37px;padding:0 12px;border-radius:7px;cursor:pointer;color:#19263b;background:white;border:1px solid #cbd5e2}.ds-button-secondary:hover{background:#f3f7fd;border-color:#9ab3d6}.ds-button-secondary:active{background:#e6effe}.ds-button-secondary:focus-visible{outline:1px solid #175bd3;outline-offset:1px}"
+    },
+    {
+      "refersTo": "button-link",
+      "kind": "button",
+      "name": "Liên kết",
+      "description": "Sửa cấu hình nguồn.",
+      "html": "<button class=\"ds-button-link\">Sửa liên kết</button>",
+      "css": ".ds-button-link{font:600 13px 'Segoe UI',sans-serif;min-height:30px;padding:0 4px;border-radius:7px;color:#175bd3;background:transparent;border:1px solid transparent;cursor:pointer}.ds-button-link:hover{background:#eaf2ff}.ds-button-link:active{background:#e6effe}.ds-button-link:focus-visible{outline:1px solid #175bd3;outline-offset:1px}"
+    },
+    {
+      "refersTo": "field",
+      "kind": "input",
+      "name": "Ô nhập",
+      "description": "Chọn nhóm nhận.",
+      "html": "<input class=\"ds-field\" aria-label=\"Nhóm Zalo\" value=\"TEST BOT\">",
+      "css": ".ds-field{font:600 13px 'Segoe UI',sans-serif;font-weight:400;padding:0 10px;border-radius:7px;min-height:35px;color:#19263b;background:white;border:1px solid #c4cfdd}.ds-field:hover{border-color:#c4cfdd}.ds-field:focus-visible{outline:1px solid #175bd3;outline-offset:1px}"
+    },
+    {
+      "refersTo": "nav-selected",
+      "kind": "nav",
+      "name": "Trang hiện hành",
+      "description": "Trang đang mở trong thanh bên.",
+      "html": "<button class=\"ds-nav-selected\" aria-current=\"page\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" stroke=\"currentColor\" fill=\"none\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 3v5m6-5v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8M12 17v4\"/></svg>Kết nối</button>",
+      "css": ".ds-nav-selected{font:600 13px 'Segoe UI',sans-serif;min-height:37px;padding:0 12px;border-radius:7px;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:14px;min-height:42px;color:#1555c5;background:#e5efff;border:1px solid transparent}.ds-nav-selected:hover{background:#e5efff}.ds-nav-selected:active{border-color:#bcd4fc}.ds-nav-selected:focus-visible{outline:1px solid #175bd3;outline-offset:1px}"
+    },
+    {
+      "refersTo": "chip-idle",
+      "kind": "chip",
+      "name": "Trạng thái",
+      "description": "Webhook đang tắt.",
+      "html": "<span class=\"ds-chip-idle\">Đã tắt</span>",
+      "css": ".ds-chip-idle{font:600 13px 'Segoe UI',sans-serif;font-size:12px;color:#56667c;background:#edf1f6;border-radius:6px;padding:4px 9px}"
+    },
+    {
+      "refersTo": "panel",
+      "kind": "card",
+      "name": "Khung nội dung",
+      "description": "Nhóm thông tin cùng chức năng.",
+      "html": "<section class=\"ds-panel\">Nhật ký kết nối</section>",
+      "css": ".ds-panel{font:600 13px 'Segoe UI',sans-serif;font-size:17px;color:#19263b;background:white;border:1px solid #dce3ed;border-radius:12px;padding:18px}"
+    },
+    {
+      "refersTo": "source-selected",
+      "kind": "nav",
+      "name": "Nguồn đã chọn",
+      "description": "Tên nguồn và số sheet được phép đăng.",
+      "html": "<button class=\"ds-source-selected\" aria-pressed=\"true\">Hải Vân Bay (2)</button>",
+      "css": ".ds-source-selected{font:600 13px 'Segoe UI',sans-serif;cursor:pointer;font-size:14px;color:#175bd3;background:white;border:0;border-bottom:2px solid #175bd3;padding:9px 15px}.ds-source-selected:hover{background:#f2f6fd}.ds-source-selected:active{background:#eaf2ff}.ds-source-selected:focus-visible{outline:1px solid #175bd3;outline-offset:1px}"
+    },
+    {
+      "refersTo": "button-metric",
+      "kind": "button",
+      "name": "Số liệu tổng quan",
+      "description": "Mở danh sách tương ứng.",
+      "html": "<button class=\"ds-button-metric\">Đã gửi<br><strong style=\"font-size:29px\">0</strong></button>",
+      "css": ".ds-button-metric{font:600 13px 'Segoe UI',sans-serif;font-size:14px;cursor:pointer;text-align:left;min-height:102px;padding:15px;color:#19263b;background:white;border:1px solid #dce3ed;border-radius:12px}.ds-button-metric:hover{background:#f7faff;border-color:#aac5ec}.ds-button-metric:active{background:#eaf2ff}.ds-button-metric:focus-visible{outline:1px solid #175bd3;outline-offset:1px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Bảng điều hành trên nền trắng",
+    "overview": "Zalo Bot dùng nền trắng và thanh điều hướng xám nhạt. Người vận hành đọc tên nguồn, đối chiếu nhóm Zalo và kiểm tra chế độ gửi trong cùng một cửa sổ.\n\nCác bảng dùng đường kẻ ngang mảnh. Màu và độ đậm giúp phân biệt điều khiển, dữ liệu và trạng thái.",
+    "keyCharacteristics": [
+      "Tên nguồn đi kèm số sheet.",
+      "Nhóm nhận luôn gắn với nguồn đang chọn.",
+      "Trạng thái có nhãn tiếng Việt."
+    ],
+    "rules": [
+      {
+        "name": "Nhãn trạng thái",
+        "body": "Ghi rõ trạng thái bằng chữ trên nền màu nhạt để phân biệt chạy thử, gửi thật và lỗi.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Dùng tên nguồn trong nhãn chọn nhóm.",
+      "Giữ cột thời gian thẳng hàng giữa các dòng."
+    ],
+    "donts": [
+      "Không dùng màu làm dấu hiệu duy nhất cho chế độ gửi.",
+      "Không lấy ID rút gọn thay tên khi đã biết tên nguồn."
+    ]
+  }
+}

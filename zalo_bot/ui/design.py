@@ -2,17 +2,17 @@
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QFrame, QLabel, QPushButton, QVBoxLayout
 
-MINT = "#56e2bd"
-BLUE = "#81b9ff"
-CORAL = "#ff8896"
-AMBER = "#ffc369"
-LILAC = "#b29aff"
-MUTED = "#a2b1c5"
+MINT = "#087750"
+BLUE = "#175BD3"
+CORAL = "#BF303A"
+AMBER = "#935510"
+LILAC = "#5452A3"
+MUTED = "#56667C"
 TONES = {
-    "mint": (MINT, "#153b38"), "blue": (BLUE, "#1e3451"), "amber": (AMBER, "#413427"),
-    "red": (CORAL, "#432735"), "purple": (LILAC, "#302b4b"), "gray": (MUTED, "#243043")
+    "mint": (MINT, "#E4F6ED"), "blue": (BLUE, "#EAF2FF"), "amber": (AMBER, "#FFF3DC"),
+    "red": (CORAL, "#FEECEE"), "purple": (LILAC, "#EFEEFC"), "gray": (MUTED, "#EDF1F6")
 }
 PATHS = {
     "home": "M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z",
@@ -26,11 +26,12 @@ PATHS = {
     "cross": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M9 9l6 6m0-6-6 6",
     "alert": "M10.5 4q1.5-2.5 3 0l8 14q1 2-1.5 2H4q-2.5 0-1.5-2zM12 9v4m0 3v.1",
     "refresh": "M20 4v6h-6 M4 20v-6h6 M20 10a8 8 0 0 0-15-2 M4 14a8 8 0 0 0 15 2",
-    "plus": "M12 5v14M5 12h14",
+    "external": "M14 4h6v6 M20 4 10 14 M10 5H5q-1 0-1 1v13q0 1 1 1h13q1 0 1-1v-5",
     "chat": "M5 17a9 9 0 1 1 4 3l-6 1z M8 11h8m-8 4h5",
     "sheet": "M5 2h10l4 4v16H5z M14 2v5h5M8 11h8v7H8zM8 14.5h8M12 11v7",
     "group": "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M3 20v-1q0-4 7-4t7 4v1M17 5q5 3 0 6m2 4q3 1 3 5",
     "next": "M9 5l7 7-7 7",
+    "down": "M5 9l7 7 7-7",
     "copy": "M8 8h13v13H8z M15 5V3H3v12h2",
     "wave": "M2 12h5l3-8 4 16 3-8h5",
 }
@@ -44,6 +45,17 @@ def icon(key, color=MUTED, size=20):
         QSvgRenderer(svg.encode()).render(p)
     pixmap.setDevicePixelRatio(3)
     return QIcon(pixmap)
+
+
+class ComboBox(QComboBox):
+    def __init__(self):
+        super().__init__()
+        self.arrow = icon("down", MUTED, 15)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        with QPainter(self) as painter:
+            self.arrow.paint(painter, self.width() - 22, (self.height() - 15) // 2, 15, 15)
 
 
 def glyph(name, tone="gray", size=18, tile=0):
@@ -87,7 +99,7 @@ def action(text, slot, variant="", symbol=""):
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.setProperty("variant", variant)
     if symbol:
-        button.setIcon(icon(symbol, "#09231f" if variant == "primary" else MUTED))
+        button.setIcon(icon(symbol, {"primary": "#FFFFFF", "link": BLUE}.get(variant, MUTED)))
         button.setIconSize(QSize(17, 17))
     button.clicked.connect(slot)
     return button

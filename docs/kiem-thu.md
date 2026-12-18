@@ -17,30 +17,29 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 
 ### Kiểm tra ưu đãi và các mẫu giỏ hàng
 
-1. Dùng **Quét nguồn** trên bản sao HVB. Thử một căn để trống AB–AF và một căn có đủ năm trường. Kiểm tra tiêu đề, CSBH, ưu đãi từ AD, mô tả và liên hệ. Đối chiếu giá theo tỷ, ba số thập phân. Với VK4-83 kiểm tra VK4-83.png đứng đầu, sau đó là TT Chuẩn, TT Sớm, 18T và Vay 70% - LSCD. Hai phiếu cuối nằm trong VAY 70%. Bỏ qua thư mục CŨ.
-2. Kiểm tra GHC với một căn Bạch Vân. Đối chiếu mã căn, diện tích đất và diện tích xây dựng. Nếu thiếu link Drive, ứng dụng vẫn xem được nội dung, còn webhook phải báo thiếu ảnh.
+1. Bật webhook ở chế độ chạy thử trên bản sao HVB. Thử một căn để trống AB–AF và một căn có đủ năm trường. Kiểm tra tiêu đề, CSBH, ưu đãi từ AD, mô tả và liên hệ. Đối chiếu giá theo tỷ, ba số thập phân. Với VK4-83 kiểm tra VK4-83.png đứng đầu, sau đó là TT Chuẩn, TT Sớm, 18T và Vay 70% - LSCD. Hai phiếu cuối nằm trong VAY 70%. Bỏ qua thư mục CŨ.
+2. Kiểm tra GHC với một căn Bạch Vân. Đối chiếu mã căn, diện tích đất và diện tích xây dựng. Nếu thiếu link Drive, webhook phải báo thiếu ảnh.
 3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, **DT TT**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
 4. Trên tab Shop CĐT của VHGP, kiểm tra **BE601.S12** có hình căn đầu tiên, tiếp đến là TT Chuẩn, TT Sớm, 18T và TT Vay LSCĐ. Thử **BE601.S03** để kiểm tra thư mục dự phòng Beverly khi link gốc trống.
 5. Trên GHC CĐT của VHGP, kiểm tra **OS221.07** có hình căn và TT Chuẩn, còn **S6.0517.12** chỉ có hình căn khi thư mục vẫn giữ các tệp mẫu.
 
 ### Kiểm tra checkbox trên bản sao HVB
 
-Thử AB có chữ đậm **SIÊU HOT** và **VỊNH MÂY** màu đỏ trong cùng ô. Nhập `💎 Chiết khấu TTS 7,5%` vào AD, hai dòng ở AE và số điện thoại bắt đầu bằng 0 ở AF. Đối chiếu chữ và xuống dòng trong nhật ký chạy thử. Không được lặp emoji hoặc thêm nhãn liên hệ. Kiểm tra định dạng trong bản xem trước ở **Soạn bài**. Để trống AB và xác nhận bot dùng lại tiêu đề mặc định.
+Thử AB có chữ đậm **SIÊU HOT** và **VỊNH MÂY** màu đỏ trong cùng ô. Nhập `💎 Chiết khấu TTS 7,5%` vào AD, hai dòng ở AE và số điện thoại bắt đầu bằng 0 ở AF. Đối chiếu chữ và xuống dòng trong nhật ký chạy thử. Không được lặp emoji hoặc thêm nhãn liên hệ. Để trống AB và xác nhận bot dùng lại tiêu đề mặc định.
 
 1. Làm theo [cấu hình webhook](webhook.md) ở chế độ thử. Chạy `testWebhook` và kiểm tra tên tab trong nhật ký. Dùng Node.js khi chạy bộ test ở trên để kiểm tra cả hàm `postOnEdit` mô phỏng.
 2. Chọn một dòng có mã duy nhất và đủ dữ liệu. Tích một ô AG, chờ AH hiện **Thử OK** và AG tự bỏ tích. Đối chiếu tin nháp trong cửa sổ Webhook. Nhóm phải không có tin mới.
 3. Nếu dùng tên miền cố định, mở lại bot, bỏ chọn Quick Tunnel và bật webhook ở chế độ thử. Chạy lại `testWebhook` với cùng URL. Nhật ký phải hiện **Kết nối OK · Chạy thử**.
 4. Nếu cần kiểm tra gửi thật, làm theo [bước chuyển chế độ](webhook.md#3-khi-muốn-thử-gửi-thật-vào-nhóm-kiểm-thử) rồi tích đúng một lần. Kiểm tra số ảnh báo ở AH và nhóm có đúng một bài với đủ ảnh. Trả cả hai phía về chạy thử khi kết thúc.
 
-## 2. Kiểm tra giao diện và xem trước nội dung
+## 2. Kiểm tra nguồn, nhóm nhận và nội dung
 
-Các bước sau kiểm tra luồng gửi thủ công với nguồn Shop Beverly, độc lập với checkbox HVB.
+1. Để **Gửi thật** tắt. Mở **Kết nối** và chọn **Hải Vân Bay**. Đối chiếu hai sheet Độc quyền GH HVB và GHC. Chọn **VHGP** rồi kiểm tra ba sheet GHC CĐT, Shop CĐT và Shop ĐQ. Mỗi nút **Mở** phải mở đúng sheet của nguồn đang chọn.
+2. Trên cấu hình thử, nhập hai tên nhóm khác nhau. Đổi qua lại giữa các nguồn rồi bấm **Lưu nhóm**. Mở lại ứng dụng và kiểm tra từng tên còn đúng với nguồn.
+3. Đặt **TEST BOT** cho cả hai nguồn thử, bấm **Kiểm tra**, rồi bật webhook ở chế độ chạy thử. Chạy `testWebhook` trên Apps Script. Mỗi sheet phải hiện giờ nhận. Kiểm tra không có tin mới trong nhóm.
+4. Chuyển nguồn trong lúc webhook đang chạy. Vẫn xem được các sheet và nhóm đã chọn. Dừng webhook trước khi sửa liên kết hoặc nhóm.
 
-1. Mở `Mo GUI.bat`, chọn hoặc dán URL nguồn rồi bấm **Quét nguồn**.
-2. Trong tab **Dự án**, đối chiếu cột **Trạng thái / lý do** với tab Sheet đang chọn. Kiểm tra rằng các dòng không đọc được hiển thị lỗi cụ thể.
-3. Chọn căn đọc được rồi bấm **Đọc căn đã chọn**. Kiểm tra đúng mã căn trong bản xem trước, có ít nhất một ảnh tương ứng và nhóm nhận là `TEST BOT` trước khi thử gửi.
-
-Cũng có thể in bản xem trước bằng PowerShell.
+Có thể in bản xem trước từ dòng lệnh với nguồn Shop Beverly.
 
 ```powershell
 .\.venv\Scripts\python.exe -m zalo_bot.daily_notice --unit BE601.S03
@@ -84,7 +83,7 @@ Bước này tạo thêm một bài thật. Chỉ khi cần kiểm tra đăng l�
 | --- | --- |
 | Chưa thấy phiên Zalo Web | Chạy `--login`, quét QR bằng tài khoản clone rồi thử lại `--check-group`. |
 | Không tìm thấy nhóm hoặc có nhiều nhóm trùng tên | Kiểm tra tài khoản đã tham gia nhóm và kết quả tìm tên nhóm trên Zalo Web. |
-| Nút gửi chưa bật | Xem lỗi đọc căn trong tab **Dự án**, kiểm tra tên nhóm và thêm ít nhất một ảnh hợp lệ. |
+| Thiếu nhóm khi bật gửi thật | Kiểm tra nhóm của từng nguồn trong **Kết nối** rồi bấm **Lưu nhóm**. |
 | Nhóm đang có bản nháp | Mở nhóm và xử lý bản nháp trước khi chạy lại lệnh gửi. |
 | Lượt gửi chưa được xác nhận | Mở `TEST BOT` để xem tin đã tới chưa. Một lượt gửi lại sẽ gửi cả chữ và ảnh. |
 

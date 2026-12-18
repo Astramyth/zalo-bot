@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from zalo_bot import paths
 from zalo_bot.daily_notice import build_notice, format_notice, parse_shop
-from zalo_bot.integrations.data_sources import SourceScan, public_url, scan_source
+from zalo_bot.integrations.data_sources import public_url, scan_source
 from zalo_bot.integrations.project_photos import DriveItem, drive_item, fetch_project_photo, fetch_project_photos
 from zalo_bot.integrations.zalo_web import draft_matches, run_zalo, select_group, send_notice, sent_pattern, validate_photo
 from zalo_bot.post_fields import TextRun, separate_phone_digits, zalo_color
@@ -143,72 +143,6 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertFalse(result.ready)
         self.assertEqual([(item.project, item.reason, item.readable) for item in result.notice_units],
                          [("Beverly", "Thiếu cột Giá trước VAT", False)])
-
-    def test_gui_reuses_recent_successful_sources_after_reopening(self):
-        from PySide6.QtWidgets import QApplication
-        from zalo_bot.ui.main_window import NoticeWindow
-        from zalo_bot.integrations.data_sources import NoticeUnit
-
-        app = QApplication.instance() or QApplication([])
-        shop = "https://example.com/inventory"
-        folder = "https://example.com/photos"
-        failed = "https://example.com/private"
-        readable = SourceScan("Nguồn", "Đọc được nguồn", (), ready=True, notice_units=(
-            NoticeUnit("Beverly", "BE601.S04", ""),
-            NoticeUnit("Glory Heights", "GH624.02", ""),
-            NoticeUnit("The Opus One", "OS204.07", "Mã căn trùng (2 dòng)", readable=False),
-        ))
-        history_path = Path(__file__).with_name(f"test-source-history-{uuid4().hex}.sqlite3")
-        self.addCleanup(history_path.unlink, missing_ok=True)
-
-        def run_scan(_status, work, finished, on_failure):
-            try:
-                result = work()
-            except ValueError as error:
-                on_failure(error)
-            else:
-                finished(result)
-
-        with (
-            patch("zalo_bot.ui.main_window.SOURCE_HISTORY", history_path),
-            patch("zalo_bot.ui.main_window.TemporaryDirectory"),
-            patch.object(NoticeWindow, "refresh_account"),
-            patch("zalo_bot.ui.main_window.scan_source", side_effect=[readable, readable, ValueError("Denied"), readable]),
-        ):
-            window = NoticeWindow()
-            try:
-                self.assertEqual(window.source_entry.count(), 0)
-                with patch.object(window, "start", side_effect=run_scan):
-                    for url in (shop, folder, failed, f" {shop} "):
-                        window.source_entry.setEditText(url)
-                        window.inspect_source()
-                self.assertIs(window.notebook.currentWidget(), window.projects_page)
-                self.assertEqual(window.projects_table.item(0, 0).text(), "Beverly")
-                self.assertEqual(window.projects_table.item(1, 2).text(), "Đọc được dữ liệu")
-                self.assertIn("1 dòng lỗi", window.projects_status.text())
-                window.projects_table.selectRow(2)
-                self.assertFalse(window.read_project_button.isEnabled())
-                window.projects_table.selectRow(1)
-                with patch.object(window, "fetch") as fetch:
-                    window.read_project_button.click()
-                self.assertEqual(window.unit.text(), "GH624.02")
-                fetch.assert_called_once_with()
-                window.source_entry.setEditText(folder)
-                self.assertEqual(window.projects_table.rowCount(), 0)
-            finally:
-                window.close()
-
-            window = NoticeWindow()
-            try:
-                app.processEvents()
-                self.assertEqual([window.source_entry.itemText(index) for index in range(window.source_entry.count())],
-                                 [shop, folder])
-                window.source_report = readable
-                window.source_entry.setCurrentIndex(1)
-                self.assertEqual(window.source_entry.currentText(), folder)
-                self.assertIsNone(window.source_report)
-            finally:
-                window.close()
 
     def test_exposes_the_source_fields_used_in_the_preview(self):
         report = parse_shop(shop_sheet(), "be601.s03")
@@ -357,40 +291,6 @@ class DailyNoticeTest(unittest.TestCase):
     def test_unrecognized_stock_text_is_retained(self):
         report = parse_shop(shop_sheet("has-photo", status="Chờ duyệt giá"), "BE601.S03")
         self.assertEqual(report.stock_status, "Chờ duyệt giá")
-
-    def test_gui_sends_readable_notice_with_photo_without_stock_column(self):
-        from PySide6.QtWidgets import QApplication
-        from zalo_bot.ui.main_window import NoticeWindow
-
-        app = QApplication.instance() or QApplication([])
-        html = shop_sheet().replace("GIỎ", "Ghi chú")
-        report = parse_shop(html, "BE601.S03", "đã chọn")
-        photos = (Path("photo.jpg"),)
-        with (
-            patch("zalo_bot.ui.main_window.TemporaryDirectory"),
-            patch.object(NoticeWindow, "refresh_source_history"),
-            patch.object(NoticeWindow, "refresh_account"),
-            patch("zalo_bot.ui.main_window.QMessageBox") as dialog,
-            patch("zalo_bot.ui.main_window.fetch_source_notice", return_value=report),
-            patch("zalo_bot.ui.main_window.run_zalo") as send,
-        ):
-            window = NoticeWindow()
-            try:
-                window.group.setText("TEST BOT")
-                window.source_report = SourceScan("Nguồn", "Đọc được nguồn", (), ready=True)
-                window.show_report(report)
-                self.assertFalse(window.send_button.isEnabled())
-                window.set_photos(photos)
-                self.assertTrue(window.send_button.isEnabled())
-                dialog.return_value.exec.return_value = dialog.StandardButton.Yes
-                with patch.object(window, "start") as start:
-                    window.send_button.click()
-                    start.call_args.args[1]()
-                send.assert_called_once_with(group="TEST BOT", template=format_notice(report),
-                                             photos=photos, unit_code=report.unit)
-            finally:
-                window.close()
-                app.processEvents()
 
     def test_missing_price_or_unit_fails(self):
         with self.assertRaisesRegex(ValueError, "Giá"):

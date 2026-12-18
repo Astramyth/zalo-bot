@@ -4,12 +4,12 @@ from datetime import datetime
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolTip, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolTip, QVBoxLayout, QWidget,
 )
 
 from zalo_bot.schedules import VIETNAM
 from zalo_bot.ui.activity_page import EventTable, LABELS
-from zalo_bot.ui.design import AMBER, CORAL, MINT, MUTED, action, caption, chip, glyph, panel
+from zalo_bot.ui.design import AMBER, CORAL, MINT, MUTED, ComboBox, action, caption, chip, glyph, panel
 
 PERIODS = {"60 phút qua": (300, 12), "24 giờ qua": (3600, 24), "7 ngày qua": (86400, 7)}
 SERIES = (("SENT", MINT), ("ERROR", CORAL), ("REVIEW", AMBER))
@@ -56,13 +56,17 @@ class DeliveryChart(QWidget):
             p.setFont(font)
             h, w = self.height()-42, self.width()-30
             peak = max(sum(values.values()) for _, values in self.samples)
+            if not peak:
+                p.setPen(QColor(MUTED))
+                p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Chưa có lượt gửi thật trong khoảng này.")
+                return
             lines = 3 if h < 108 else 4
             scale = max(1, math.ceil(peak/lines))
             for i in range(lines+1):
                 y = round(17+h-i*h/lines)
                 p.setPen(QColor(MUTED))
                 p.drawText(0, y+4, str(i*scale))
-                p.setPen(QPen(QColor("#324056"), 1, Qt.PenStyle.DashLine if i else Qt.PenStyle.SolidLine))
+                p.setPen(QPen(QColor("#DCE3ED"), 1, Qt.PenStyle.DashLine if i else Qt.PenStyle.SolidLine))
                 p.drawLine(24, y, self.width()-6, y)
             step = w/len(self.samples)
             width = min(36, step*.64)
@@ -77,15 +81,12 @@ class DeliveryChart(QWidget):
                         p.drawRoundedRect(QRectF(x-width/2, y-size, width, size), 3, 3)
                         y -= size
                 if sum(counts.values()) and y >= 15:
-                    p.setPen(QColor("#e4ecf7"))
+                    p.setPen(QColor("#1D293D"))
                     p.drawText(QRectF(x-20, y-17, 40, 16), Qt.AlignmentFlag.AlignCenter, str(sum(counts.values())))
                 if i % max(1, math.ceil(49/step)) == 0:
                     p.setPen(QColor(MUTED))
                     p.drawText(QRectF(min(x-22, self.width()-44), h+22, 44, 18),
                                Qt.AlignmentFlag.AlignCenter, vn(stamp, self.tick_format))
-            if not peak:
-                p.setPen(QColor(MUTED))
-                p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Chưa có lượt gửi thật trong khoảng này.")
 
 
 class Dashboard(QWidget):
@@ -134,7 +135,7 @@ class Dashboard(QWidget):
         graph, box = panel(17, 9)
         top = QHBoxLayout()
         top.addWidget(caption("Hoạt động gửi bài", "section"), 1)
-        self.period = QComboBox()
+        self.period = ComboBox()
         self.period.setAccessibleName("Khoảng thời gian biểu đồ")
         self.period.addItems(PERIODS.keys())
         self.period.setCurrentIndex(1)

@@ -34,7 +34,7 @@ Bot lấy mã căn, loại căn, hai diện tích và giá trước VAT từ dò
 💵 Giá trước VAT: 9,320 tỷ
 ```
 
-**Hình căn và phiếu thanh toán của VHGP và VHHVB.** Bot gửi tin chữ, sau đó gửi riêng hình căn. Khi Zalo xác nhận hình căn đã gửi, bot gửi tiếp các phiếu có sẵn theo thứ tự dưới đây, gộp thành một album nếu có nhiều phiếu. Đủ bộ là **1 hình căn và 4 phiếu**. Quy tắc này áp dụng cho gửi ngay, hẹn giờ và ảnh tự tải trong **Soạn bài**.
+**Hình căn và phiếu thanh toán của VHGP và VHHVB.** Bot gửi tin chữ, sau đó gửi riêng hình căn. Khi Zalo xác nhận hình căn đã gửi, bot gửi tiếp các phiếu có sẵn theo thứ tự dưới đây, gộp thành một album nếu có nhiều phiếu. Đủ bộ là **1 hình căn và 4 phiếu**. Quy tắc này áp dụng cho gửi ngay và hẹn giờ.
 
 | Thứ tự | VHGP | VHHVB |
 |---|---|---|
@@ -80,7 +80,7 @@ Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hìn
 
 ### Theo dõi trên máy Windows
 
-Thanh bên có năm trang, dùng phím **Ctrl+1** đến **Ctrl+5** theo thứ tự từ trên xuống. Khi gửi thật, thanh bên hiện tên nhóm hoặc số nhóm đang nhận bài. Xem từng giỏ và nhóm tương ứng ở **Kết nối**. Khi thay nhóm trong **Soạn bài**, các yêu cầu từ Google Sheets vẫn đến nhóm đã chọn lúc bật webhook.
+Dùng **Ctrl+1** để mở Tổng quan, **Ctrl+2** để xem Lịch đăng bài, **Ctrl+3** để xem Nhật ký và **Ctrl+4** để quản lý Kết nối. Khi gửi thật, thanh bên hiện tên nhóm hoặc số nhóm đang nhận bài.
 
 - **Tổng quan** cập nhật mỗi 3 giây. Ba số đầu tính các lượt gửi thật trên máy theo ngày Việt Nam. **Lỗi** gồm yêu cầu bị từ chối và lịch quá hạn. **Cần kiểm tra** nghĩa là chưa xác nhận đủ chữ và ảnh. Mở nhóm để đối chiếu trước khi gửi lại. **Lịch đang chờ** gồm cả lịch thử và lịch ở các ngày sau.
 - Bấm từng con số để lọc danh sách. Chọn 60 phút, 24 giờ hoặc 7 ngày trên biểu đồ. Các cột nhóm theo khoảng thời gian, gồm cả khoảng hiện tại. Mốc giờ lấy theo lúc bot tiếp nhận bài từ Sheet, ghi nhận kết quả gửi thủ công hoặc đánh dấu lịch quá hạn.
@@ -92,9 +92,9 @@ Thanh bên có năm trang, dùng phím **Ctrl+1** đến **Ctrl+5** theo thứ t
 Nếu đây là lần cài đầu tiên, xem [thiết lập Google Sheets và Cloudflare](webhook.md). Các bước dưới đây dành cho máy đã cài xong và dùng tên miền cố định.
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc `Mo GUI.bat` theo cách vẫn dùng trên máy đó. Chỉ chạy một bản. Chọn **Kiểm tra phiên**. Nếu cần, chọn **Đăng nhập QR**, dùng điện thoại quét mã trên Chrome rồi kiểm tra tên tài khoản.
-2. Mở **Soạn bài**, nhập tên nhóm chính xác và bấm **Kiểm tra nhóm**. Nếu có nhiều nhóm trùng tên, xử lý tên trùng trước khi tiếp tục.
-3. Mở **Kết nối**. Đối chiếu đường dẫn tab. Nếu HVB và VHGP đăng vào hai nhóm khác nhau, chọn [**Mỗi giỏ một nhóm**](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ) và nhập tên nhóm cho từng file. Thiết lập này áp dụng cho cả gửi ngay và hẹn giờ từ Sheet. Bỏ chọn **Mở Cloudflare Quick Tunnel** khi dùng tên miền cố định. Kiểm tra dịch vụ Cloudflare Tunnel trên máy đang chạy.
-4. Chọn chế độ theo bảng dưới, bấm **Bật webhook**. Khi gửi thật, đọc kỹ tên nhóm trong hộp xác nhận. Nếu cần đổi nhóm, nguồn hoặc tùy chọn ảnh, chờ xử lý xong rồi dừng và bật lại webhook.
+2. Mở **Kết nối**. Chọn **Hải Vân Bay** rồi **VHGP** để đối chiếu các sheet được phép đăng. Bấm **Mở** trên từng dòng nếu cần xem bảng tính.
+3. Với mỗi nguồn, nhập đúng tên nhóm Zalo hoặc chọn tên đã lưu. Bấm **Kiểm tra** để tìm nhóm mà không gửi tin. Xử lý tên trùng nếu có. Bấm **Lưu nhóm** rồi đối chiếu cả hai dòng ở phần **Webhook**. [Xem chi tiết cách đổi nhóm](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ).
+4. Bỏ chọn **Dùng Cloudflare Quick Tunnel** khi dùng tên miền cố định và kiểm tra dịch vụ Cloudflare trên máy. Chọn chế độ theo bảng dưới rồi bấm **Bật webhook**. Khi gửi thật, đọc kỹ từng cặp nguồn và nhóm trong hộp xác nhận.
 5. Chạy `testWebhook` trong Apps Script để kiểm tra kết nối và chế độ. Hàm này không gửi bài. Khi đúng tên tab và chế độ, thông báo cho người đăng biết nhóm đang nhận bài.
 
 | Chế độ | Trên máy bot | `SEND_LIVE` trong Apps Script |
@@ -103,14 +103,3 @@ Nếu đây là lần cài đầu tiên, xem [thiết lập Google Sheets và Cl
 | Gửi vào nhóm | Chọn **Gửi thật** | `YES` viết hoa |
 
 Có thể chuyển về **Tổng quan**. Giữ cửa sổ chính chạy, máy thức và có mạng trong lúc nhận bài. Khi ngừng nhận bài, báo cho người đăng, chờ các dòng gửi xong rồi bấm **Dừng webhook**. Khi mở lại ứng dụng, kiểm tra lại hai tùy chọn Quick Tunnel và Gửi thật.
-
-## 4. Gửi thủ công từ ứng dụng Windows
-
-Dùng khi cần xem trước hoặc chọn ảnh trên máy. **Nút Gửi thông báo có thể gửi thật dù webhook đang chạy thử.**
-
-1. Mở **Soạn bài**. Đăng nhập và kiểm tra nhóm nhận như ở mục 3.
-2. Dán URL nguồn HTTPS mà bot có thể đọc hoặc chọn lại nguồn trong lịch sử, bấm **Quét nguồn**. Xem tab **Kiểm tra nguồn** nếu thiếu trường dữ liệu.
-3. Trong **Dự án**, chọn một dòng đọc được rồi bấm **Đọc căn đã chọn**. Nếu đã biết mã căn, nhập mã rồi bấm **Đọc dữ liệu**.
-4. Kiểm tra mã căn, giá, diện tích và tình trạng giỏ. Chỉ điền **View** khi đã xác minh. Trạng thái giỏ ở chế độ thủ công cần người gửi tự đối chiếu.
-5. Bấm **Xem trước ảnh** để kiểm tra hình căn đứng đầu và thứ tự các phiếu. Nếu dùng **Chọn ảnh khác** để thay bằng tệp trên máy, kiểm tra ảnh đầu tiên là hình căn. **Tất cả ảnh từ Drive** chỉ áp dụng cho nguồn ngoài VHGP và VHHVB.
-6. Bấm **Gửi thông báo**, đọc lại tên nhóm và nội dung rồi chọn **Gửi** hoặc **Hủy**. Kiểm tra tin chữ và số ảnh trong nhóm. Nếu lỗi giữa chừng, đối chiếu phần đã nhận trước khi gửi bổ sung.

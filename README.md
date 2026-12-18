@@ -1,8 +1,8 @@
 # Bot thông báo Zalo
 
-Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets hoặc từ ứng dụng Windows. Trên Sheet, để trống **AI** để gửi ngay hoặc nhập ngày giờ Việt Nam dạng `dd/MM/yyyy HH:mm` để hẹn. Tích **AG – ĐĂNG BÀI** và xem kết quả ở **AH**. Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch.
+Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets. Trên Sheet, để trống **AI** để gửi ngay hoặc nhập ngày giờ Việt Nam dạng `dd/MM/yyyy HH:mm` để hẹn. Tích **AG – ĐĂNG BÀI** và xem kết quả ở **AH**. Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch.
 
-Chọn [**Kết nối → Mỗi giỏ một nhóm**](docs/webhook.md#chọn-nhóm-riêng-cho-từng-giỏ) để gửi bài từ từng file Google Sheets vào nhóm Zalo riêng, kể cả bài hẹn giờ.
+Trong [**Kết nối**](docs/webhook.md#chọn-nhóm-riêng-cho-từng-giỏ), chọn **Hải Vân Bay** (2 sheet) hoặc **VHGP** (3 sheet) để xem các sheet được phép đăng và đặt nhóm Zalo riêng cho mỗi nguồn. Nhóm này nhận cả bài đăng ngay và bài hẹn giờ.
 
 Mở **Tổng quan** để xem biểu đồ, số lượt gửi thật, lỗi và tình trạng kết nối. Bấm vào số liệu để mở danh sách tương ứng. [Hướng dẫn đọc nhật ký và kiểm tra kết nối](docs/huong-dan-su-dung.md#theo-dõi-trên-máy-windows).
 
@@ -11,7 +11,7 @@ Mở **Tổng quan** để xem biểu đồ, số lượt gửi thật, lỗi v�
 | Bạn cần làm gì? | Xem ở đâu? |
 | --- | --- |
 | Đăng một căn, đọc trạng thái, xử lý khi thiếu ảnh | [Hướng dẫn cho người đăng](docs/huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets) |
-| Mở bot đầu ngày, kiểm tra nhóm, gửi thủ công | [Hướng dẫn cho người quản lý](docs/huong-dan-su-dung.md#3-mở-bot-đầu-ngày-trên-máy-quản-lý) |
+| Mở bot đầu ngày, chọn và kiểm tra nhóm | [Hướng dẫn cho người quản lý](docs/huong-dan-su-dung.md#3-mở-bot-đầu-ngày-trên-máy-quản-lý) |
 | Kết nối Google Sheets, dùng tên miền cố định, đổi khóa | [Cài đặt webhook và Cloudflare](docs/webhook.md) |
 | Thử trước khi sử dụng với nhóm chính thức | [Quy trình kiểm thử](docs/kiem-thu.md) |
 
@@ -56,7 +56,7 @@ zalo_bot/
   paths.py             Đường dẫn tài nguyên và dữ liệu cục bộ
   daily_notice.py      Soạn thông báo và giao diện dòng lệnh
   sheet_webhook.py     Xác thực, xử lý yêu cầu và lưu trạng thái
-  ui/                  Tổng quan, soạn bài, lịch, nhật ký, kết nối và giao diện QSS
+  ui/                  Tổng quan, lịch, nhật ký, kết nối và giao diện QSS
   integrations/        Đọc nguồn, tải ảnh Drive và thao tác với Zalo Web
 apps-script/Code.gs    Mẫu cho Google Apps Script
 scripts/               Công cụ đóng gói Windows

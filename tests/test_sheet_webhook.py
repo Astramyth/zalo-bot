@@ -332,7 +332,7 @@ class WebhookTests(unittest.TestCase):
         from zalo_bot.ui.main_window import NoticeWindow
         from zalo_bot.ui.webhook_dialog import WebhookDialog
         app = QApplication.instance() or QApplication([])
-        with (patch.object(NoticeWindow, "refresh_account"), patch.object(NoticeWindow, "refresh_source_history"),
+        with (patch.object(NoticeWindow, "refresh_account"), patch("zalo_bot.ui.webhook_dialog.APP_DIR", self.root),
               patch("zalo_bot.ui.main_window.DATA_DIR", self.root),
               patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root),
               patch.object(QMessageBox, "warning") as warning,
@@ -341,48 +341,186 @@ class WebhookTests(unittest.TestCase):
             try:
                 dialog = window.webhook
                 dialog.quick.setChecked(False)
-                dialog.url.setPlainText(TWO_FILES)
-                dialog.separate.setChecked(True)
-                self.assertEqual(len(dialog.group_inputs), 2)
-                dialog.group_inputs["example"].setText("Nhóm HVB")
+                dialog.sources.set_urls(TWO_FILES)
+                sources = dialog.sources
+                self.assertEqual(sources.tabs.count(), 2)
+                sources.group.setEditText("Nhóm HVB")
                 dialog.live.setChecked(True)
                 dialog.toggle_server()
                 warning.assert_called_once()
                 confirm.assert_not_called()
-                dialog.group_inputs["other"].setText("Nhóm VHGP")
-                dialog.url.setPlainText("\n".join(reversed(TWO_FILES.splitlines())))
-                dialog.toggle_server()
-                self.assertIn("Giỏ 1 (other) → Nhóm VHGP", confirm.call_args.args[2])
+                self.assertEqual(sources.current_file(), "other")
+                self.assertIn("other", warning.call_args.args[2])
+                sources.group.setEditText("Nhóm VHGP")
+                dialog.sources.set_urls("\n".join(reversed(TWO_FILES.splitlines())))
+                plans = [dict(source="other/123", target=group, status="PLANNED", live=live)
+                         for group, live in [("Old", True), ("Nhóm VHGP", True), ("Old", False)]]
+                with patch("zalo_bot.ui.webhook_dialog.list_schedules", return_value=plans):
+                    dialog.toggle_server()
+                self.assertIn("Nguồn other → Nhóm VHGP", confirm.call_args.args[2])
+                self.assertIn("Có 1 lịch chờ", confirm.call_args.args[2])
                 self.assertIsNone(dialog.bot)
                 dialog.live.setChecked(False)
                 start = Webhook.start
                 with patch.object(Webhook, "start", lambda bot: start(bot, 0)):
                     dialog.toggle_server()
-                self.assertFalse(dialog.routes.isEnabled())
+                self.assertFalse(sources.group.isEnabled())
+                self.assertFalse(sources.edit.isEnabled())
+                self.assertTrue(sources.tabs.isEnabled())
+                sources.tabs.setCurrentIndex(1)
+                self.assertEqual(sources.current_file(), "example")
+                self.assertEqual(sources.group.currentText(), "Nhóm HVB")
+                dialog.bot.contacts["other", "123"] = time.time()
+                sources.refresh_contacts()
+                self.assertEqual(sources.sheets.item(0, 1).text(), "Chưa nhận")
+                sources.tabs.setCurrentIndex(0)
+                self.assertNotEqual(sources.sheets.item(0, 1).text(), "Chưa nhận")
                 self.assertEqual(dialog.bot.groups, {"example": "Nhóm HVB", "other": "Nhóm VHGP"})
                 dialog.stop()
                 restored = WebhookDialog(window)
-                self.assertTrue(restored.separate.isChecked())
+                self.assertTrue(restored.sources.separate)
                 self.assertFalse(restored.live.isChecked())
-                self.assertEqual(restored.group_inputs["example"].text(), "Nhóm HVB")
-                self.assertEqual(restored.group_inputs["other"].text(), "Nhóm VHGP")
-                restored.url.setPlainText(TWO_FILES.replace("other", "new"))
-                self.assertEqual(restored.group_inputs["new"].text(), "")
+                self.assertEqual(restored.sources.groups, {"example": "Nhóm HVB", "other": "Nhóm VHGP"})
+                restored.sources.set_urls(TWO_FILES.replace("other", "new"))
+                self.assertEqual(restored.sources.groups["new"], "")
                 app.processEvents()
             finally:
                 window.close()
+
+    def test_named_sources_show_only_allowed_tabs_and_save_without_starting(self):
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QApplication
+        from zalo_bot.ui.main_window import NoticeWindow
+        from zalo_bot.ui.webhook_dialog import WebhookDialog
+
+        app = QApplication.instance() or QApplication([])
+        hvb = "1IvObV-demo-iN5c"
+        vhgp = "1QYleZ-demo-zWFg"
+        tabs = [(hvb, "648542232"), (vhgp, "1813487535"), (hvb, "2114237994"),
+                (vhgp, "1470131364"), (vhgp, "806700383")]
+        urls = [f"https://docs.google.com/spreadsheets/d/{key}/edit?gid={gid}" for key, gid in tabs]
+        (self.root / "webhook-tabs.txt").write_text("\n".join(urls), encoding="utf-8")
+        with (patch.object(NoticeWindow, "refresh_account"),
+              patch("zalo_bot.ui.main_window.DATA_DIR", self.root),
+              patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root),
+              patch.object(QDesktopServices, "openUrl", return_value=True) as opened):
+            window = NoticeWindow()
+            try:
+                window.open_webhook()
+                sources = window.webhook.sources
+
+                def names():
+                    return [sources.sheets.item(i, 0).text() for i in range(sources.sheets.rowCount())]
+
+                self.assertIn("Hải Vân Bay", sources.tabs.tabText(0))
+                self.assertEqual(names(), ["Độc quyền GH HVB", "GHC"])
+                self.assertEqual(sources.group.currentText(), "")
+                sources.group.setEditText("  Bán   hàng HVB  ")
+                self.assertIn("VHGP", sources.tabs.tabText(1))
+                sources.tabs.setCurrentIndex(1)
+                self.assertEqual(names(), ["GHC_07.11.26_CĐT", "Shop_10.11.26_CĐT", "Shop_10.11.26_ĐQ"])
+                self.assertEqual(sources.group.currentText(), "")
+                sources.sheets.cellWidget(0, 2).click()
+                self.assertIn(vhgp + "/edit#gid=1813487535", opened.call_args.args[0].toString())
+                sources.group.setCurrentText("VHGP")
+                sources.save.click()
+                self.assertIsNone(window.webhook.bot)
+                restored = WebhookDialog(window).sources
+                self.assertEqual(restored.groups, {hvb: "Bán hàng HVB", vhgp: "VHGP"})
+                restored.set_urls(urls[2])
+                self.assertEqual(restored.tabs.count(), 1)
+                self.assertEqual(restored.sheets.rowCount(), 1)
+                self.assertEqual(restored.sheets.item(0, 0).text(), "GHC")
+                restored.sheets.cellWidget(0, 2).click()
+                self.assertIn(hvb + "/edit#gid=2114237994", opened.call_args.args[0].toString())
+                self.sender.assert_not_called()
+            finally:
+                window.close()
+                app.processEvents()
+
+    def test_group_check_does_not_send_or_mark_a_different_source_as_checked(self):
+        from PySide6.QtWidgets import QApplication
+        from zalo_bot.ui.main_window import NoticeWindow
+        app = QApplication.instance() or QApplication([])
+        (self.root / "webhook-tabs.txt").write_text(TWO_FILES, encoding="utf-8")
+        (self.root / "webhook-groups.json").write_text(
+            json.dumps({"separate": False, "groups": {"other": "Old"}}), encoding="utf-8")
+        with (patch.object(NoticeWindow, "refresh_account"),
+              patch("zalo_bot.ui.main_window.DATA_DIR", self.root),
+              patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root),
+              patch("zalo_bot.ui.source_panel.run_zalo", return_value="Đã xác nhận") as check,
+              patch.object(NoticeWindow, "start") as start):
+            window = NoticeWindow()
+            try:
+                sources = window.webhook.sources
+                self.assertEqual(sources.groups, {"example": "", "other": ""})
+                sources.group.setCurrentText("Nhóm A")
+                sources.check.click()
+                _, work, done, _ = start.call_args.args
+                sources.tabs.setCurrentIndex(1)
+                done(work())
+                check.assert_called_once_with(group="Nhóm A")
+                self.assertNotIn("Đã xác nhận", sources.hint.text())
+                self.assertIn("Đã xác nhận", window.webhook.logs.toPlainText())
+                sources.save.click()
+            finally:
+                window.close()
+                app.processEvents()
+
+    def test_empty_setup_validates_links_before_enabling_webhook(self):
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMessageBox, QPlainTextEdit
+        from zalo_bot.ui.main_window import NoticeWindow
+        app = QApplication.instance() or QApplication([])
+        with (patch.object(NoticeWindow, "refresh_account"),
+              patch("zalo_bot.ui.main_window.DATA_DIR", self.root),
+              patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root),
+              patch("zalo_bot.ui.webhook_dialog.APP_DIR", self.root),
+              patch.object(QMessageBox, "warning") as warning):
+            window = NoticeWindow()
+            try:
+                page = window.webhook
+                self.assertFalse(page.toggle.isEnabled())
+                self.assertFalse(page.live.isEnabled())
+                self.assertFalse(page.script_button.isEnabled())
+
+                def configure():
+                    dialog = app.activeModalWidget()
+                    try:
+                        editor = dialog.findChild(QPlainTextEdit)
+                        buttons = dialog.findChild(QDialogButtonBox)
+                        editor.setPlainText("https://example.com/invalid")
+                        buttons.accepted.emit()
+                        editor.setPlainText(TWO_FILES)
+                        buttons.accepted.emit()
+                    finally:
+                        if dialog.isVisible():
+                            dialog.reject()
+
+                QTimer.singleShot(0, configure)
+                page.sources.edit.click()
+                warning.assert_called_once()
+                self.assertTrue(page.toggle.isEnabled())
+                self.assertTrue(page.live.isEnabled())
+                self.assertFalse(page.live.isChecked())
+                self.assertTrue(page.script_button.isEnabled())
+                self.assertEqual(page.sources.source_path.read_text(encoding="utf-8"), TWO_FILES)
+                self.assertEqual(page.sources.tabs.count(), 2)
+            finally:
+                window.close()
+                app.processEvents()
 
     def test_dialog_scopes_copied_script_and_leaves_live_off(self):
         from PySide6.QtWidgets import QApplication
         from zalo_bot.ui.main_window import NoticeWindow
         from zalo_bot.ui.webhook_dialog import WebhookDialog
         app = QApplication.instance() or QApplication([])
-        with (patch.object(NoticeWindow, "refresh_account"), patch.object(NoticeWindow, "refresh_source_history"),
+        with (patch.object(NoticeWindow, "refresh_account"), patch("zalo_bot.ui.webhook_dialog.APP_DIR", self.root),
               patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root), patch.object(QApplication, "clipboard") as clipboard):
             window = NoticeWindow()
             try:
                 dialog = WebhookDialog(window)
-                dialog.url.setPlainText(URL + "\nhttps://docs.google.com/spreadsheets/d/other/edit?gid=456")
+                dialog.sources.set_urls(URL + "\nhttps://docs.google.com/spreadsheets/d/other/edit?gid=456")
                 dialog.copy_script()
                 script = clipboard.return_value.setText.call_args.args[0]
                 self.assertIn("const FILE_ID = 'example';", script)

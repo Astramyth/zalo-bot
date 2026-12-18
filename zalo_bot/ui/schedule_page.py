@@ -3,11 +3,11 @@ import sqlite3
 from PySide6.QtCore import QDateTime, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QComboBox, QDateTimeEdit, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
+    QDateTimeEdit, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from zalo_bot.ui.design import STATUS, caption
+from zalo_bot.ui.design import STATUS, ComboBox, caption
 from zalo_bot.ui.activity_page import StatusDelegate
 from zalo_bot.schedules import VIETNAM, change_schedule, list_schedules, local_time
 
@@ -23,7 +23,7 @@ class SchedulePage(QWidget):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(12)
         top = QHBoxLayout()
-        self.filter = QComboBox()
+        self.filter = ComboBox()
         self.filter.setAccessibleName("Lọc lịch theo trạng thái")
         self.filter.addItems(["Tất cả lịch", "Đang chờ", "Đã gửi", "Lỗi và quá hạn", "Đã hủy"])
         self.filter.currentIndexChanged.connect(self.refresh)

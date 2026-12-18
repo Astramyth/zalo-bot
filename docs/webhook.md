@@ -6,10 +6,19 @@ Một máy có thể nhận bài từ nhiều giỏ qua cùng một webhook. M�
 
 ## Chọn nhóm riêng cho từng giỏ
 
-1. Hủy hoặc chờ gửi xong lịch đang chờ của giỏ cần đổi nhóm trước khi dừng webhook. Trong **Kết nối**, chọn **Mỗi giỏ một nhóm**. Nếu giữ nguyên các tab, bạn không cần sửa Apps Script hoặc cài lại trigger.
-2. Đối chiếu ID file và số tab. Trỏ vào tên giỏ để xem các đường dẫn đầy đủ. Ví dụ với danh sách hiện tại, nhập nhóm HVB cho file có 2 tab và nhóm VHGP cho file có 3 tab. Dùng tên chính xác và duy nhất trên Zalo. Bạn có thể kiểm tra từng tên ở **Soạn bài → Kiểm tra nhóm**.
-3. Bấm **Bật webhook** để lưu chế độ và tên nhóm theo ID file trong `webhook-groups.json` trên máy. Đổi thứ tự đường dẫn vẫn giữ đúng nhóm. Giỏ mới có ô trống và cần nhập nhóm trước khi gửi thật. Khi chạy thử, xem nhóm dự kiến ở **Nhật ký kết nối**.
-4. Khi bật **Gửi thật**, đối chiếu từng cặp giỏ và nhóm trong hộp xác nhận. Muốn thử cả hai giỏ với **TEST BOT**, dừng webhook, bỏ chọn **Mỗi giỏ một nhóm** rồi nhập **TEST BOT** vào ô **Nhóm chung**. Luôn chọn đúng chế độ tương ứng trên Apps Script.
+Trong **Kết nối** (**Ctrl+4**), chọn tên nguồn để xem các sheet được phép đăng. Bấm **Mở** để kiểm tra đúng bảng tính. Bạn vẫn chuyển qua lại giữa các nguồn khi webhook chạy.
+
+| Nguồn | Sheet được phép đăng trong cấu hình hiện tại |
+| --- | --- |
+| Hải Vân Bay | Độc quyền GH HVB, GHC |
+| VHGP | GHC_07.11.26_CĐT, Shop_10.11.26_CĐT, Shop_10.11.26_ĐQ |
+
+Tên hiển thị của hai nguồn và năm sheet được đặt trong [source_panel.py](../zalo_bot/ui/source_panel.py). Nếu đổi tên sheet trên Google, cần cập nhật tên hiển thị. Danh sách thực tế do `webhook-tabs.txt` quy định theo cặp ID tệp và gid. Thay đổi tên hiển thị không cấp thêm quyền đăng.
+
+1. Trước khi đổi nhóm, chờ các lịch cũ của nguồn gửi xong hoặc hủy lịch và đợi đồng bộ. Lịch đang chờ giữ nguyên nhóm cũ. Hộp xác nhận gửi thật sẽ cảnh báo nếu có lịch không khớp với cấu hình mới.
+2. Dừng webhook. Với mỗi nguồn, nhập đúng tên nhóm hoặc chọn trong danh sách gợi ý. Bấm **Kiểm tra** để tìm nhóm bằng phiên Zalo trên máy. Thao tác này không gửi tin. Hai nguồn có thể dùng cùng tên nhóm nếu bạn chọn như vậy.
+3. Bấm **Lưu nhóm** để lưu các lựa chọn trong `webhook-groups.json` trên máy. Đổi thứ tự liên kết vẫn giữ nhóm theo ID tệp. Bản cũ dùng nhóm chung cần chọn lại cho từng nguồn lần đầu. Khi bật webhook từ giao diện, bot cũng lưu các nhóm.
+4. Đối chiếu cả hai nhóm trong phần **Webhook**. Giữ **Gửi thật vào nhóm Zalo** tắt để chạy thử. Khi bật gửi thật, đọc lại các cặp nguồn và nhóm trước khi xác nhận. Nếu chỉ đổi nhóm thì không cần cài lại Apps Script hoặc trigger.
 
 Nếu đã lưu chế độ nhóm riêng, tham số khởi động `--live-group` sẽ mở trang **Kết nối** để bạn kiểm tra nhóm và tự bật gửi.
 
@@ -83,11 +92,11 @@ Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu c�
 ## 1. Mở bot ở chế độ thử
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc [chạy từ mã nguồn](../README.md#cài-đặt-và-chạy-từ-mã-nguồn). Bot ghi nhớ danh sách trong `webhook-tabs.txt` khi bật webhook. Có thể điền sẵn tệp này cạnh EXE cho lần đầu sử dụng. Bot vẫn đọc `webhook-source.txt` cũ nếu chưa có danh sách.
-2. Mở **Kết nối**. Dán URL từng tab trên một dòng, có `gid`. Nút **Sao chép Apps Script** tự điền ID file và gid của từng tab. Khi thêm tab, cập nhật cả danh sách trên ứng dụng và mã Apps Script rồi chạy `setup`. Mỗi file chỉ cần một trigger cho tất cả các tab được phép.
+2. Mở **Kết nối → Sửa liên kết**. Dán URL từng tab trên một dòng, có `gid`, rồi bấm **Lưu liên kết**. Nút **Sao chép Apps Script** tự điền ID file và gid của từng tab. Khi thêm tab, cập nhật cả danh sách trên ứng dụng và mã Apps Script rồi chạy `setup`. Mỗi file chỉ cần một trigger cho tất cả các tab được phép.
 3. Bỏ chọn **Gửi thật**. Chọn cách kết nối bên dưới rồi bấm **Bật webhook**.
-   - **Tên miền cố định** — [Cấu hình tunnel trên máy](#5-tunnel-cố-định-cho-máy-windows) và **bỏ chọn Mở Cloudflare Quick Tunnel**. Bot hiển thị địa chỉ cục bộ. Dùng URL HTTPS của tên miền đã cấu hình cho Apps Script.
-   - **Thử nhanh** — Chọn **Mở Cloudflare Quick Tunnel**, chờ địa chỉ dạng `https://….trycloudflare.com/webhook/post`. Khi có URL, bấm **Sao chép URL**.
-4. Giữ ứng dụng chạy. Có thể chuyển về **Tổng quan**. Trong lúc đang chạy, nhóm nhận, tab và tùy chọn ảnh được giữ theo lúc bật. Muốn đổi thì dừng webhook và bật lại.
+   - **Tên miền cố định** — [Cấu hình tunnel trên máy](#5-tunnel-cố-định-cho-máy-windows) và **bỏ chọn Dùng Cloudflare Quick Tunnel**. Bot hiển thị địa chỉ cục bộ. Dùng URL HTTPS của tên miền đã cấu hình cho Apps Script.
+   - **Thử nhanh** — Chọn **Dùng Cloudflare Quick Tunnel**, chờ địa chỉ dạng `https://….trycloudflare.com/webhook/post`. Khi có URL, bấm **Sao chép URL**.
+4. Giữ ứng dụng chạy. Có thể chuyển về **Tổng quan**. Trong lúc đang chạy, nhóm nhận và danh sách sheet được giữ theo lúc bật. Muốn đổi thì dừng webhook và bật lại.
 
 [Quick Tunnel của Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) cấp URL tạm, không yêu cầu tên miền, tài khoản hay token Cloudflare. URL có thể đổi sau mỗi lần khởi động. Chỉ dùng để thử. Đường dẫn này công khai, mọi lệnh gửi đến bot đều cần chữ ký HMAC.
 
@@ -112,9 +121,9 @@ Luồng thử kiểm tra mã, phân khu, diện tích, giá, trạng thái và �
 
 ## 3. Khi muốn thử gửi thật vào nhóm kiểm thử
 
-Nếu đã thiết lập tunnel cố định, phiên Zalo, danh sách tab và Apps Script, có thể mở ứng dụng với tham số `--live-group "TEST BOT"`. Tùy chọn này **bật gửi thật ngay** cho toàn bộ danh sách đã lưu, không mở Quick Tunnel và không hỏi lại tên nhóm. Mở ứng dụng bình thường để tự chọn chế độ trước khi bật.
+Nếu đã thiết lập tunnel cố định, phiên Zalo, danh sách tab và Apps Script, có thể mở ứng dụng với tham số `--live-group "TEST BOT"`. Khi chưa lưu cấu hình nhóm riêng, tùy chọn này **bật gửi thật ngay** cho toàn bộ danh sách đã lưu, không mở Quick Tunnel và không hỏi lại tên nhóm. Mở ứng dụng bình thường để tự chọn chế độ trước khi bật.
 
-1. Dừng webhook, đăng nhập Zalo, nhập đúng tên nhóm thử ở màn hình chính và bấm **Kiểm tra nhóm**. Đối chiếu nhóm nhận của từng giỏ. VHGP và VHHVB tự chọn tối đa 4 phiếu theo [hướng dẫn đăng bài](huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets).
+1. Dừng webhook, đăng nhập Zalo, chọn **TEST BOT** ở từng nguồn trong **Kết nối** và bấm **Kiểm tra**. Đối chiếu nhóm nhận của từng giỏ. VHGP và VHHVB tự chọn tối đa 4 phiếu theo [hướng dẫn đăng bài](huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets).
 2. Trong **Kết nối** chọn **Gửi thật**, bật lại, kiểm tra tên nhóm trước khi xác nhận. Cập nhật `WEBHOOK_URL` nếu URL đổi.
 3. Trong Apps Script, chạy `enableTestBot` bằng tài khoản đã chạy `setup`. Hàm kiểm tra kết nối gửi thật trên từng tab và một trigger `postOnEdit` cho mỗi file, sau đó đặt `SEND_LIVE` thành `YES`. Nhật ký cần hiện **Kết nối OK · GỬI THẬT** và đúng tên các tab. Hàm không kiểm tra tên nhóm, nhóm nhận do máy bot quyết định. Từ đây mỗi lần editor tick là một lệnh gửi thật, không có hộp thoại xác nhận từng bài.
 4. Chỉ tick một ô mỗi lần. Khi tải ảnh xong, script kiểm tra lại dòng và checkbox. Nếu dữ liệu thay đổi, bot hủy trước khi gửi. Sau khi đã xác nhận gửi, bỏ tick không thu hồi được tin.
@@ -135,7 +144,7 @@ Khi đã có tên miền quản lý trên Cloudflare, xem [tạo tunnel trong da
 
 1. Vào **Networking → Tunnels → Create a tunnel**, chọn Windows. Dùng lệnh cài connector do dashboard cung cấp trên máy chạy bot. Giữ kín token của connector. Token này chỉ dùng cho cloudflared, không dán vào Apps Script.
 2. Tại **Routes → Add route → Published application**, chọn hostname riêng. Để trống **Path**, đặt **Service URL** là `http://127.0.0.1:8765`. Chỉ dùng cổng này cho bot.
-3. Khi bật Webhook, bỏ chọn **Mở Cloudflare Quick Tunnel**. Điền `https://<hostname>/webhook/post` vào Script Properties. Không dùng URL localhost trong Google. Kiểm tra bằng `testWebhook`.
+3. Khi bật Webhook, bỏ chọn **Dùng Cloudflare Quick Tunnel**. Điền `https://<hostname>/webhook/post` vào Script Properties. Không dùng URL localhost trong Google. Kiểm tra bằng `testWebhook`.
 4. Khi khởi động lại bot, kiểm tra connector còn chạy và bật webhook với Quick Tunnel tắt. URL cố định vẫn giữ nguyên. Khi chuyển sang tên miền công ty, tạo route mới trỏ về cùng dịch vụ, cập nhật `WEBHOOK_URL` rồi chạy `testWebhook` trước khi gỡ route cũ.
 
 ## 6. Kiểm tra và đóng gói

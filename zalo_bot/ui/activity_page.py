@@ -3,13 +3,12 @@ from datetime import datetime
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRect, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QHBoxLayout, QHeaderView, QLineEdit, QStackedWidget,
+    QApplication, QCheckBox, QHBoxLayout, QHeaderView, QLineEdit, QStackedWidget,
     QStyledItemDelegate, QStyle, QTableView, QVBoxLayout, QWidget,
 )
 
 from zalo_bot.schedules import VIETNAM
-from zalo_bot.ui.design import TONES, action, caption, panel
-from zalo_bot.ui.design import STATUS
+from zalo_bot.ui.design import MUTED, STATUS, TONES, ComboBox, action, caption, panel
 
 TONES_BY_STATE = {
     "SENT": "mint", "OK": "mint", "ERROR": "red", "REVIEW": "amber", "MISSED": "red",
@@ -57,7 +56,7 @@ class Entries(QAbstractTableModel):
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             return self.values[index.row()][index.column()]
         if role == Qt.ItemDataRole.ForegroundRole and index.column() in (0, 2, 5):
-            return QColor("#afbed1")
+            return QColor(MUTED)
         if role == Qt.ItemDataRole.UserRole:
             return self.rows[index.row()].state
 
@@ -146,10 +145,10 @@ class ActivityPage(QWidget):
         self.search.setPlaceholderText("Tìm mã căn, nhóm hoặc nội dung…")
         self.search.setAccessibleName("Tìm hoạt động")
         self.search.setClearButtonEnabled(True)
-        self.filter = QComboBox()
+        self.filter = ComboBox()
         self.filter.addItems(FILTERS.keys())
         self.filter.setAccessibleName("Lọc theo trạng thái")
-        self.channel = QComboBox()
+        self.channel = ComboBox()
         self.channel.addItems(["Mọi nguồn", "Google Sheets", "Hẹn giờ", "Thủ công", "Ứng dụng"])
         self.channel.setAccessibleName("Lọc theo nguồn")
         self.today = QCheckBox("Gửi thật hôm nay")

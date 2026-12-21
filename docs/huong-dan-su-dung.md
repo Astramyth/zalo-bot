@@ -6,6 +6,10 @@
 
 ## 1. Đăng một căn từ Google Sheets
 
+Từ bất kỳ tab nào, chọn **Tùy chọn đăng bài → Ẩn/hiện cột AB–AI trên mọi tab đăng bài**. Nếu còn cột nào trong nhóm đang hiện, một lần bấm sẽ ẩn cả 8 cột trên mọi tab đăng bài trong tệp. Khi tất cả đã ẩn, bấm lại để hiện đồng loạt.
+
+Lệnh giữ nguyên dữ liệu, ô tích và lịch hẹn. Khi mở cột, người chỉ xem cũng thấy nội dung. [Cập nhật menu nếu chưa có nút](webhook.md#thêm-nút-ẩnhiện-cột-đăng-bài).
+
 > Khi bot ở chế độ **Gửi thật**, một lần tích ô là một lệnh đăng vào nhóm đã chọn trên máy bot. Không có bước hỏi lại trên Google Sheets. Hãy xác nhận tên nhóm với người quản lý trước khi đăng.
 
 1. Mở tab đã được cấu hình, ví dụ **Độc quyền GH HVB**. Khi thử nghiệm, dùng bản sao và nhóm **TEST BOT**.
@@ -49,7 +53,7 @@ Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hìn
 
 **Chọn ngày giờ bằng chuột** trên Google Sheets bản web.
 
-1. Bấm **ô vuông ở AI** trên dòng cần hẹn rồi chờ cửa sổ chọn giờ hiện ra. Ô vuông sẽ tự bỏ tích. Chưa tích AG trong lúc này. Nếu không thấy ô vuông, chọn dòng căn rồi dùng **Hẹn giờ Zalo → Chọn ngày và giờ đăng**. Lần đầu Google có thể yêu cầu cấp quyền.
+1. Bấm **ô vuông ở AI** trên dòng cần hẹn rồi chờ cửa sổ chọn giờ hiện ra. Ô vuông sẽ tự bỏ tích. Chưa tích AG trong lúc này. Nếu không thấy ô vuông, chọn dòng căn rồi dùng **Tùy chọn đăng bài → Chọn ngày và giờ đăng**. Lần đầu Google có thể yêu cầu cấp quyền.
 2. Kiểm tra mã căn và dòng ở đầu cửa sổ. Chọn ngày trên lịch hoặc bấm **Hôm nay**, **Ngày mai**, **Sau 30 phút**. Chọn giờ và phút theo giờ Việt Nam.
 3. Bấm **Điền giờ vào AI**. Kiểm tra giờ vừa điền, sau đó **tích AG** để xác nhận. Đóng cửa sổ khi chưa bấm điền giờ sẽ giữ nguyên dữ liệu.
 4. Nếu muốn đổi bằng popup, bỏ tích AG, đợi AH hiện **Đã hủy lịch**, rồi xóa giờ ở AI để hiện lại ô vuông. Chọn lại ngày giờ và tích AG. Để đăng ngay, để ô vuông AI trống rồi tích AG.

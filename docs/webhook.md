@@ -45,9 +45,17 @@ Nếu đổi nhóm nhận hoặc chế độ, các lịch cũ không được ch
 
 Mỗi file Google Sheets dùng một bản [ZaloPicker.gs](../apps-script/ZaloPicker.gs) trong **Extensions → Apps Script** của chính file đó. Tạo tệp riêng, giữ nguyên các hàm đang dùng. Điền các gid dạng số vào `ZALO_PICKER_TABS`, ví dụ `[648542232, 2114237994]`. Nếu đã có `onOpen`, gộp phần tạo menu vào hàm hiện có. Với dự án chỉ chứa popup, thêm `/** @OnlyCurrentDoc */` trên cùng để giới hạn quyền bảng tính. Không đưa khóa hay URL webhook vào mã popup.
 
-Lưu và tải lại bảng. Chọn một dòng căn, mở **Hẹn giờ Zalo → Chọn ngày và giờ đăng**. Nếu thêm vào dự án đang chạy trigger, kiểm tra quyền của tài khoản cài trigger rồi chạy `testWebhook`. Tránh cấp quyền ngoài phạm vi cần thiết. [Google hướng dẫn về hộp thoại](https://developers.google.com/apps-script/guides/dialogs) và [quyền thực thi](https://developers.google.com/apps-script/guides/services/authorization).
+Lưu và tải lại bảng. Chọn một dòng căn, mở **Tùy chọn đăng bài → Chọn ngày và giờ đăng**. Nếu thêm vào dự án đang chạy trigger, kiểm tra quyền của tài khoản cài trigger rồi chạy `testWebhook`. Tránh cấp quyền ngoài phạm vi cần thiết. [Google hướng dẫn về hộp thoại](https://developers.google.com/apps-script/guides/dialogs) và [quyền thực thi](https://developers.google.com/apps-script/guides/services/authorization).
 
 Popup chỉ ghi văn bản vào AI. [Chỉnh sửa bằng script không kích hoạt onEdit](https://developers.google.com/apps-script/guides/triggers). Người đăng tích AG bằng tay để xác nhận lịch.
+
+### Thêm nút ẩn/hiện cột đăng bài
+
+Để cập nhật menu, mở **Tiện ích mở rộng → Apps Script** của từng giỏ và cập nhật tệp chứa `toggleZaloColumns` theo [ZaloPicker.gs](../apps-script/ZaloPicker.gs). Giữ nguyên `ZALO_PICKER_TABS` và các menu khác trong `onOpen`. Lưu rồi tải lại giỏ. Không cần chạy lại `setup` hay thêm trigger.
+
+Chọn **Tùy chọn đăng bài → Ẩn/hiện cột AB–AI trên mọi tab đăng bài**. Lệnh chỉ áp dụng trong tệp đang mở, trên các tab không bị ẩn, có gid trong `ZALO_PICKER_TABS` và đủ 8 tiêu đề từ **Tiêu đề** đến **HẸN GIỜ ĐĂNG**. Nếu còn cột đang hiện trên bất kỳ tab hợp lệ nào, lệnh sẽ ẩn cả nhóm trên tất cả các tab hợp lệ. Khi tất cả đã ẩn, bấm lại để hiện. Thông báo cho biết số tab đã cập nhật và tên tab gặp lỗi, nếu có.
+
+Mọi người cùng thấy thay đổi. Nếu muốn đặt nút ngay trên trang tính, [gán hàm cho hình vẽ](https://developers.google.com/apps-script/guides/menus#clickable_images_and_drawings_in_google_sheets) bằng tên `toggleZaloColumns` không kèm dấu ngoặc.
 
 ### Mở lịch bằng ô vuông ở AI
 

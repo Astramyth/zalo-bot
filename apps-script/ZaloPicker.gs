@@ -1,7 +1,10 @@
 // Install in the spreadsheet's bound project. Keep webhook configuration separate.
 // Set this list to the allowed tab IDs (gid), not the spreadsheet ID.
 const ZALO_PICKER_TABS = [];
+const ZALO_MENU = 'Tùy chọn đăng bài';
 const ZALO_CHOOSE = 'CHỌN GIỜ';
+const ZALO_POST_HEADERS = ['Tiêu đề', 'CSBH', 'Ưu đãi', 'Mô tả', 'Liên hệ',
+                           'ĐĂNG BÀI', 'TRẠNG THÁI ZALO', 'HẸN GIỜ ĐĂNG'];
 
 function zaloAdRule_() {
   return SpreadsheetApp.newDataValidation().requireCheckbox(ZALO_CHOOSE)
@@ -34,22 +37,58 @@ function zaloAdEdit_({sheet, index, when, code}) {
   try {
     openZaloPickerForRow_(sheet, index);
   } catch (err) {
-    sheet.getParent().toast('Mở Hẹn giờ Zalo để thử lại. ' + err.message, 'Chưa chọn giờ', 10);
+    sheet.getParent().toast('Mở menu ' + ZALO_MENU + ' để thử lại. ' + err.message, 'Chưa chọn giờ', 10);
   }
   return true;
 }
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Hẹn giờ Zalo')
-    .addItem('Chọn ngày và giờ đăng', 'showZaloPicker').addToUi();
+  SpreadsheetApp.getUi().createMenu(ZALO_MENU)
+    .addItem('Chọn ngày và giờ đăng', 'showZaloPicker')
+    .addItem('Ẩn/hiện cột AB–AI trên mọi tab đăng bài', 'toggleZaloColumns').addToUi();
+}
+
+function zaloPickerHeader_(sheet, firstColumn) {
+  if (!sheet || !ZALO_PICKER_TABS.includes(sheet.getSheetId()) || sheet.isSheetHidden()) return 0;
+  const expected = ZALO_POST_HEADERS.slice(firstColumn - 28);
+  const rows = sheet.getRange(1, firstColumn, 9, expected.length).getDisplayValues();
+  const header = rows.findIndex(r => expected.every((title,i) => r[i] === title)) + 1;
+  if (!header) throw new Error('Kiểm tra lại tiêu đề các cột đăng bài trên tab này.');
+  return header;
+}
+
+function toggleZaloColumns() {
+  const file = SpreadsheetApp.getActiveSpreadsheet();
+  const targets = [], errors = [];
+  let allHidden = true;
+  for (const sheet of file.getSheets()) {
+    try {
+      if (!zaloPickerHeader_(sheet, 28)) continue;
+      allHidden = allHidden && ZALO_POST_HEADERS.every((_,i) => sheet.isColumnHiddenByUser(28+i));
+      targets.push(sheet);
+    } catch (err) {
+      errors.push(sheet.getName() + ' – ' + err.message);
+    }
+  }
+  let updated = 0;
+  for (const sheet of targets) {
+    try {
+      if (allHidden) sheet.showColumns(28, ZALO_POST_HEADERS.length);
+      else sheet.hideColumns(28, ZALO_POST_HEADERS.length);
+      updated++;
+    } catch (err) {
+      errors.push(sheet.getName() + ' – ' + err.message);
+    }
+  }
+  const result = updated ? (allHidden ? 'Đã hiện' : 'Đã ẩn') + ' cột AB–AI trên ' + updated + ' tab cho mọi người.'
+                         : 'Không có tab đăng bài nào được cập nhật.';
+  file.toast([result, ...errors].join('\n'), ZALO_MENU, errors.length ? 10 : 5);
 }
 
 function zaloPickerRow_(sheet, row) {
-  if (!sheet || !ZALO_PICKER_TABS.includes(sheet.getSheetId()) || sheet.isSheetHidden())
-    throw new Error('Tab này chưa bật đăng bài Zalo.');
-  const headers = sheet.getRange(1, 33, 9, 3).getDisplayValues();
-  const header = headers.findIndex(r => r.join('|') === 'ĐĂNG BÀI|TRẠNG THÁI ZALO|HẸN GIỜ ĐĂNG') + 1;
-  if (!header || !Number.isInteger(row) || row <= header || row > sheet.getMaxRows())
+  const header = zaloPickerHeader_(sheet, 33);
+  if (!header) throw new Error('Tab này chưa bật đăng bài Zalo.');
+  if (!Number.isInteger(row) || row <= header || row > sheet.getMaxRows())
     throw new Error('Chọn một ô trên dòng chứa mã căn cần đăng.');
   const unit = sheet.getRange(row, 3).getDisplayValue().trim();
   const box = sheet.getRange(row, 33), status = sheet.getRange(row, 34), when = sheet.getRange(row, 35);
@@ -81,7 +120,7 @@ function showZaloPicker() {
       throw new Error('Chọn một dòng căn duy nhất để hẹn giờ.');
     openZaloPickerForRow_(ranges[0].getSheet(), ranges[0].getRow());
   } catch (err) {
-    ui.alert('Hẹn giờ Zalo', err.message, ui.ButtonSet.OK);
+    ui.alert(ZALO_MENU, err.message, ui.ButtonSet.OK);
     return;
   }
 }

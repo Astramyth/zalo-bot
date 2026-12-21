@@ -7,6 +7,57 @@ from zalo_bot.paths import SCRIPT_PATH
 
 @unittest.skipUnless(shutil.which("node"), "Cần Node để chạy popup Apps Script giả lập")
 class PickerTests(unittest.TestCase):
+    def test_toggle_post_columns(self):
+        source = SCRIPT_PATH.with_name("ZaloPicker.gs").read_text("utf-8")
+        harness = r"""
+const assert = require('node:assert/strict');
+const items = {}, columns = [28,29,30,31,32,33,34,35];
+const titles = ['Tiêu đề','CSBH','Ưu đãi','Mô tả','Liên hệ','ĐĂNG BÀI','TRẠNG THÁI ZALO','HẸN GIỜ ĐĂNG'];
+let message = '';
+const menu = {addItem(label,fn){items[label]=fn;return this},addToUi(){}};
+function tab(gid, header, hiddenColumns=[], names=titles, tabHidden=false) {
+  const hidden = new Set([27,36,...hiddenColumns]);
+  return {
+    hidden, changes:0, getName:()=>'Tab '+gid, getSheetId:()=>gid, isSheetHidden:()=>tabHidden,
+    getRange:(r,c,h,w)=>({getDisplayValues:()=>Array.from({length:h},(_,i)=>
+      (r+i===header ? names : Array(8).fill('')).slice(c-28,c-28+w))}),
+    isColumnHiddenByUser:c=>hidden.has(c),
+    hideColumns(first,n){this.changes++;for(let i=0;i<n;i++) hidden.add(first+i)},
+    showColumns(first,n){this.changes++;for(let i=0;i<n;i++) hidden.delete(first+i)}
+  };
+}
+const other=tab(99,4);
+const skipped=[other,tab(4,4,[],titles,true),tab(5,4,[],['Cột khác',...titles.slice(1)]),
+               tab(6,4,[],titles.slice(0,7))];
+const targets=[tab(1,4,columns),tab(2,8,columns.slice(0,7)),tab(3,9)];
+let sheets=[...skipped,...targets];
+const file={getActiveSheet:()=>other,getSheets:()=>sheets,toast(text){message=text}};
+const SpreadsheetApp = {getActiveSpreadsheet:()=>file,
+  getUi:()=>({createMenu:name=>{assert.equal(name,'Tùy chọn đăng bài');return menu}})};
+ZALO_PICKER_TABS.push(1,2,3,4,5,6);
+onOpen();
+assert.equal(items['Chọn ngày và giờ đăng'],'showZaloPicker');
+assert.equal(items['Ẩn/hiện cột AB–AI trên mọi tab đăng bài'],'toggleZaloColumns');
+assert.ok(sheets.every(s=>s.changes===0));
+toggleZaloColumns();
+assert.match(message,/Đã ẩn.*3 tab/);
+for(const s of targets) assert.deepEqual(s.hidden,new Set([27,36,...columns]));
+toggleZaloColumns();
+assert.match(message,/Đã hiện.*3 tab/);
+for(const s of targets) assert.deepEqual([...s.hidden],[27,36]);
+targets[1].hideColumns=()=>{throw new Error('Thiếu quyền')};
+toggleZaloColumns();
+assert.match(message,/Đã ẩn.*2 tab/);
+assert.match(message,/Tab 2.*Thiếu quyền/);
+assert.ok(columns.every(c=>targets[2].hidden.has(c)));
+sheets=skipped;
+toggleZaloColumns();
+assert.doesNotMatch(message,/Đã (ẩn|hiện)/);
+assert.ok(skipped.every(s=>s.changes===0));
+"""
+        result = subprocess.run(["node", "-"], input=source + "\n" + harness, capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_picker_controls(self):
         source = SCRIPT_PATH.with_name("ZaloPicker.gs").read_text("utf-8")
         harness = r"""

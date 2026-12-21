@@ -127,11 +127,10 @@ def format_notice(report, description="", view=""):
     details = (TextRun(description),) if description.strip() else report.runs("description")
     if clean_text(view):
         details += (TextRun((" · " if details else "") + f"View: {clean_text(view)}"),)
-    extras = [runs for runs in (report.runs("policy"), report.runs("promotion"), details) if runs]
-    if extras:
-        lines.extend([(), *extras])
-    if contact := report.runs("contact"):
-        lines.extend([(), contact])
+    extras = (report.runs("policy"), report.runs("promotion"), details, report.runs("contact"))
+    if any(extras):
+        lines.append(())
+        lines.extend(runs for runs in extras if runs)
     return NoticeTemplate(tuple(separate_phone_digits(part) for line in lines for part in paragraphs(line)))
 
 

@@ -17,7 +17,7 @@
 
 **Tiêu đề (AB)** có thể để trống. Bot sẽ tự tạo tiêu đề 🔥 SIÊU HOT theo loại căn và phân khu. Nếu tự nhập tiêu đề, bạn có thể kèm emoji và bot sẽ dùng đúng tiêu đề đó.
 
-**Nội dung tự chọn** gồm chính sách bán hàng ở AC, ưu đãi ở AD, mô tả ở AE và liên hệ ở AF. Người đăng tự nhập emoji, nhãn và nội dung. Ví dụ, nhập `💎 Chiết khấu TTS 7,5%` thì tin có đúng dòng đó. Nhập riêng số điện thoại thì tin chỉ hiện số. Muốn hiện `📞 Liên hệ` thì gõ cả phần này trong ô AF. Dùng định dạng văn bản để giữ số 0 đầu số điện thoại.
+**Nội dung tự chọn** gồm chính sách bán hàng ở AC, ưu đãi ở AD, mô tả ở AE và liên hệ ở AF. Sau giá bán, bot chừa một dòng trống rồi xếp các mục có nội dung trên các dòng liền nhau. Người đăng tự nhập emoji, nhãn và nội dung. Ví dụ, nhập `💎 Chiết khấu TTS 7,5%` thì tin có đúng dòng đó. Nhập riêng số điện thoại thì tin chỉ hiện số. Muốn hiện `📞 Liên hệ` thì gõ cả phần này trong ô AF. Dùng định dạng văn bản để giữ số 0 đầu số điện thoại.
 
 Bot giữ xuống dòng, emoji và chữ đậm theo từng đoạn trong AB–AF. Bot chuyển các tông đỏ, cam, vàng và xanh lá sang màu tương ứng trong bảng màu của Zalo Web. Các màu khác, kể cả xanh đậm của giỏ hàng, dùng màu chữ mặc định của Zalo. Ô AC–AF trống sẽ được bỏ qua. Riêng AD vẫn bỏ qua dấu gạch và giá trị 0 dùng làm ký hiệu trống. Cột L của VHHVB không tự điền vào Ưu đãi.
 

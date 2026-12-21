@@ -184,7 +184,7 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertEqual(notice("CK 5%"), (
             "Tin mới\n\n🏢 Mã căn: BE601.S03\n🏬 Loại căn: Shop\n"
             "📐 Diện tích: 89,9 m² tim tường - 83,5 m² thông thủy\n💵 Giá trước VAT: 14,555 tỷ\n\n"
-            "Trả chậm\nCK 5%\nGần trường\n\n01234"))
+            "Trả chậm\nCK 5%\nGần trường\n01234"))
         self.assertIn("Trả chậm\nGần trường", notice(""))
         self.assertIn("Trả chậm\n💎 CK 5%\nGần trường", notice("💎 CK 5%"))
         self.assertNotIn("Cũ", notice(""))
@@ -200,7 +200,7 @@ class DailyNoticeTest(unittest.TestCase):
         self.assertTrue(template.text.startswith("SIÊU HOT VỊNH MÂY\n\n🏢 Mã căn"))
         self.assertIn('<strong>SIÊU HOT </strong><strong><span style="color:#db342e">VỊNH MÂY</span></strong>',
                       template.html)
-        self.assertTrue(template.text.endswith("🏠 Nhà\n\n🌳 Sân  vườn & hồ\n\n☎️ 01234"))
+        self.assertTrue(template.text.endswith("🏠 Nhà\n\n🌳 Sân  vườn & hồ\n☎️ 01234"))
         self.assertIn("<p>🏠 Nhà</p><p><br></p>", template.html)
         self.assertNotIn("🏠 Nhà", format_notice(report, "Mới").text)
 

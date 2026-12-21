@@ -278,9 +278,21 @@ class WebhookTests(unittest.TestCase):
         self.wait_for("SENT")
         template = self.sender.call_args.kwargs["template"]
         self.assertTrue(template.text.startswith("💎 A\n\n🏢 Mã căn"))
-        self.assertTrue(template.text.endswith("📍 <b>biển</b>\n\n🏡  2PN\n\n☎️ 0123"))
+        self.assertTrue(template.text.endswith("📍 <b>biển</b>\n\n🏡  2PN\n☎️ 0123"))
         self.assertIn('💎 <strong><span style="color:#db342e">A</span></strong>', template.html)
         self.assertIn("📍 &lt;b&gt;biển&lt;/b&gt;</p><p><br></p>", template.html)
+
+    def test_optional_fields_share_one_block_in_zalo_text_and_html(self):
+        from zalo_bot.daily_notice import format_notice
+
+        row = dict(ROW, promotion="Test uu dai", description="Ok", contact="0234092342")
+        template = format_notice(report_from_row(row))
+        self.assertTrue(template.text.endswith("tỷ\n\nTest uu dai\nOk\n0234092342"))
+        self.assertTrue(template.html.endswith("<p>Test uu dai</p><p>Ok</p><p>0234092342</p>"))
+        row["description"] = " "
+        self.assertTrue(report_from_row(row).message.endswith("tỷ\n\nTest uu dai\n0234092342"))
+        row["promotion"] = ""
+        self.assertTrue(report_from_row(row).message.endswith("tỷ\n\n0234092342"))
 
     def test_invalid_rich_text_cannot_change_or_inject_markup(self):
         for styles in ([1], {"unit": [[1, True, ""]]}, {"title": [[2, False, ""]]},
@@ -648,6 +660,6 @@ console.log(JSON.stringify(wire));
         self.assertIn('<strong>01234</strong>', template.html)
         self.assertIn("🔥 SIÊU HOT VỊNH MÂY\n\n🏢 Mã căn: VK4-83", self.logs[0])
         self.assertIn("120,5 m² đất - 215 m² xây dựng", self.logs[0])
-        self.assertIn("CS 1\n💎 CK 5%\nGần biển\n🌊 Có hồ\n\n01234", self.logs[0])
+        self.assertIn("CS 1\n💎 CK 5%\nGần biển\n🌊 Có hồ\n01234", self.logs[0])
         self.assertNotIn("Bỏ qua", self.logs[0])
         self.sender.assert_not_called()

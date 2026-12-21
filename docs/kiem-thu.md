@@ -37,7 +37,8 @@ Thử AB có chữ đậm **SIÊU HOT** và **VỊNH MÂY** màu đỏ trong cù
 1. Để **Gửi thật** tắt. Mở **Kết nối** và chọn **Hải Vân Bay**. Đối chiếu hai sheet Độc quyền GH HVB và GHC. Chọn **VHGP** rồi kiểm tra ba sheet GHC CĐT, Shop CĐT và Shop ĐQ. Mỗi nút **Mở** phải mở đúng sheet của nguồn đang chọn.
 2. Trên cấu hình thử, nhập hai tên nhóm khác nhau. Đổi qua lại giữa các nguồn rồi bấm **Lưu nhóm**. Mở lại ứng dụng và kiểm tra từng tên còn đúng với nguồn.
 3. Đặt **TEST BOT** cho cả hai nguồn thử, bấm **Kiểm tra**, rồi bật webhook ở chế độ chạy thử. Chạy `testWebhook` trên Apps Script. Mỗi sheet phải hiện giờ nhận. Kiểm tra không có tin mới trong nhóm.
-4. Chuyển nguồn trong lúc webhook đang chạy. Vẫn xem được các sheet và nhóm đã chọn. Dừng webhook trước khi sửa liên kết hoặc nhóm.
+4. Chuyển nguồn trong lúc webhook đang chạy. Vẫn xem được các sheet và nhóm đã chọn. Dừng webhook trước khi thêm giỏ hoặc sửa sheet và nhóm.
+5. Trên cấu hình thử, bấm **Thêm giỏ hàng** và dán một link của bản sao có nhiều tab. Kiểm tra tên giỏ, danh sách sheet và các ô chưa tích. Tích hai sheet, lưu rồi mở lại. Dán lại liên kết của tab khác trong cùng tệp. Kiểm tra bot vẫn chỉ có một giỏ cho tệp này và chỉ tích sẵn hai sheet đã lưu. Thử bỏ chọn một sheet, lưu và kiểm tra **Sao chép Apps Script** chỉ bao gồm những sheet còn được phép.
 
 Có thể in bản xem trước từ dòng lệnh với nguồn Shop Beverly.
 

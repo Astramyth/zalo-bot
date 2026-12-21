@@ -67,6 +67,9 @@ QComboBox::down-arrow { image: none; }
 QComboBox QLineEdit { border: 0; background: transparent; padding: 0; min-height: 0; }
 QListWidget { background: white; border: 0; }
 QListWidget::item { height: 25px; padding: 0; }
+QListWidget#WorkbookSheets { border: 1px solid #dce3ed; border-radius: 7px; padding: 3px; }
+QListWidget#WorkbookSheets::item { height: 37px; padding: 0 8px; border-radius: 4px; }
+QListWidget#WorkbookSheets::item:hover { background: #f3f7fd; }
 QComboBox QAbstractItemView { background: white; border: 1px solid #c4cfdd; }
 QComboBox QAbstractItemView::item { min-height: 32px; padding: 0 9px; }
 QTabBar::tab {

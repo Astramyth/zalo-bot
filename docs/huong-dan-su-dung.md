@@ -92,8 +92,8 @@ Dùng **Ctrl+1** để mở Tổng quan, **Ctrl+2** để xem Lịch đăng bài
 Nếu đây là lần cài đầu tiên, xem [thiết lập Google Sheets và Cloudflare](webhook.md). Các bước dưới đây dành cho máy đã cài xong và dùng tên miền cố định.
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc `Mo GUI.bat` theo cách vẫn dùng trên máy đó. Chỉ chạy một bản. Chọn **Kiểm tra phiên**. Nếu cần, chọn **Đăng nhập QR**, dùng điện thoại quét mã trên Chrome rồi kiểm tra tên tài khoản.
-2. Mở **Kết nối**. Chọn **Hải Vân Bay** rồi **VHGP** để đối chiếu các sheet được phép đăng. Bấm **Mở** trên từng dòng nếu cần xem bảng tính.
-3. Với mỗi nguồn, nhập đúng tên nhóm Zalo hoặc chọn tên đã lưu. Bấm **Kiểm tra** để tìm nhóm mà không gửi tin. Xử lý tên trùng nếu có. Bấm **Lưu nhóm** rồi đối chiếu cả hai dòng ở phần **Webhook**. [Xem chi tiết cách đổi nhóm](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ).
+2. Mở **Kết nối**. Chọn từng giỏ để đối chiếu các sheet được phép đăng. Bấm **Mở** trên từng dòng nếu cần xem bảng tính. Để [thêm giỏ hàng](webhook.md#thêm-giỏ-hàng-và-chọn-sheet), dán một link Google Sheets, tích chọn sheet rồi bấm **Lưu giỏ hàng**. Với giỏ có sẵn, bấm **Chọn sheet** để sửa.
+3. Với mỗi nguồn, nhập đúng tên nhóm Zalo hoặc chọn tên đã lưu. Bấm **Kiểm tra** để tìm nhóm mà không gửi tin. Xử lý tên trùng nếu có. Bấm **Lưu nhóm** rồi đối chiếu từng dòng ở phần **Webhook**. [Xem chi tiết cách đổi nhóm](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ).
 4. Bỏ chọn **Dùng Cloudflare Quick Tunnel** khi dùng tên miền cố định và kiểm tra dịch vụ Cloudflare trên máy. Chọn chế độ theo bảng dưới rồi bấm **Bật webhook**. Khi gửi thật, đọc kỹ từng cặp nguồn và nhóm trong hộp xác nhận.
 5. Chạy `testWebhook` trong Apps Script để kiểm tra kết nối và chế độ. Hàm này không gửi bài. Khi đúng tên tab và chế độ, thông báo cho người đăng biết nhóm đang nhận bài.
 

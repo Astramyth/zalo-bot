@@ -149,7 +149,7 @@ class NoticeWindow(QWidget):
         self.subtitle.setText((vn(time.time(), "%d/%m/%Y  ·  Giờ Việt Nam"),
                                "Quản lý lịch hẹn từ Google Sheets theo giờ Việt Nam.",
                                "Tra cứu kết quả đăng bài và hoạt động trên máy.",
-                               "Chọn nguồn Google Sheets để xem các sheet và đặt nhóm nhận.")[index])
+                               "Thêm giỏ hàng từ Google Sheets, chọn sheet được phép đăng và nhóm Zalo nhận bài.")[index])
         self.reload_button.setVisible(self.pages.currentWidget() != self.webhook)
         for i, btn in enumerate(self.nav):
             btn.setChecked(i == index)

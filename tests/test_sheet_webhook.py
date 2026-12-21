@@ -387,6 +387,7 @@ class WebhookTests(unittest.TestCase):
                     dialog.toggle_server()
                 self.assertFalse(sources.group.isEnabled())
                 self.assertFalse(sources.edit.isEnabled())
+                self.assertFalse(sources.add.isEnabled())
                 self.assertTrue(sources.tabs.isEnabled())
                 sources.tabs.setCurrentIndex(1)
                 self.assertEqual(sources.current_file(), "example")
@@ -484,49 +485,6 @@ class WebhookTests(unittest.TestCase):
                 self.assertNotIn("Đã xác nhận", sources.hint.text())
                 self.assertIn("Đã xác nhận", window.webhook.logs.toPlainText())
                 sources.save.click()
-            finally:
-                window.close()
-                app.processEvents()
-
-    def test_empty_setup_validates_links_before_enabling_webhook(self):
-        from PySide6.QtCore import QTimer
-        from PySide6.QtWidgets import QApplication, QDialogButtonBox, QMessageBox, QPlainTextEdit
-        from zalo_bot.ui.main_window import NoticeWindow
-        app = QApplication.instance() or QApplication([])
-        with (patch.object(NoticeWindow, "refresh_account"),
-              patch("zalo_bot.ui.main_window.DATA_DIR", self.root),
-              patch("zalo_bot.ui.webhook_dialog.DATA_DIR", self.root),
-              patch("zalo_bot.ui.webhook_dialog.APP_DIR", self.root),
-              patch.object(QMessageBox, "warning") as warning):
-            window = NoticeWindow()
-            try:
-                page = window.webhook
-                self.assertFalse(page.toggle.isEnabled())
-                self.assertFalse(page.live.isEnabled())
-                self.assertFalse(page.script_button.isEnabled())
-
-                def configure():
-                    dialog = app.activeModalWidget()
-                    try:
-                        editor = dialog.findChild(QPlainTextEdit)
-                        buttons = dialog.findChild(QDialogButtonBox)
-                        editor.setPlainText("https://example.com/invalid")
-                        buttons.accepted.emit()
-                        editor.setPlainText(TWO_FILES)
-                        buttons.accepted.emit()
-                    finally:
-                        if dialog.isVisible():
-                            dialog.reject()
-
-                QTimer.singleShot(0, configure)
-                page.sources.edit.click()
-                warning.assert_called_once()
-                self.assertTrue(page.toggle.isEnabled())
-                self.assertTrue(page.live.isEnabled())
-                self.assertFalse(page.live.isChecked())
-                self.assertTrue(page.script_button.isEnabled())
-                self.assertEqual(page.sources.source_path.read_text(encoding="utf-8"), TWO_FILES)
-                self.assertEqual(page.sources.tabs.count(), 2)
             finally:
                 window.close()
                 app.processEvents()

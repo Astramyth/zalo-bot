@@ -111,7 +111,7 @@ def spreadsheet_link(url):
     target = urlsplit(url)
     if target.scheme != "https" or target.netloc != "docs.google.com":
         return None
-    match = re.match(r"/spreadsheets/d/([A-Za-z0-9_-]+)(?:/|$)", target.path)
+    match = re.match(r"/spreadsheets/(?:u/\d+/)?d/([A-Za-z0-9_-]+)(?:/|$)", target.path)
     if not match or match[1] == "e":
         return None
     gid = (parse_qs(target.fragment).get("gid") or parse_qs(target.query).get("gid") or [None])[0]
@@ -124,6 +124,18 @@ def sheet_tabs(html):
     # shortcut: read tab names from Google's public HTML view, use the Sheets API when an authenticated connector is configured.
     matches = re.findall(r'items\.push\(\{\s*name:\s*("(?:\\.|[^"\\])*")[^}]*?\bgid:\s*"(-?\d+)"', html)
     return tuple(SheetTab(gid, json.loads(re.sub(r"\\x([0-9a-fA-F]{2})", r"\\u00\1", name))) for name, gid in matches)
+
+
+def workbook_index(base):
+    """Read only the public workbook index, without loading individual sheet data."""
+    html = read_html(base + "/htmlview")
+    tabs = sheet_tabs(html)
+    if not tabs:
+        raise ValueError("Không đọc được danh sách sheet. Kiểm tra quyền xem khi chưa đăng nhập Google.")
+    doc = BeautifulSoup(html, "html.parser")
+    meta = doc.select_one('meta[property="og:title"]')
+    title = (meta.get("content") if meta else "") or (doc.title.get_text() if doc.title else "")
+    return re.sub(r" - Google (?:Drive|Sheets)$", "", clean_text(title)), tabs
 
 
 def sheet_page(base, gid):
@@ -247,10 +259,7 @@ def scan_source(url, selected_gid=None, *, notice_units=None):
     sheet = spreadsheet_link(url)
     if sheet:
         base, link_gid = sheet
-        index = read_html(base + "/htmlview")
-        tabs = sheet_tabs(index)
-        if not tabs:
-            raise ValueError("Đọc được workbook nhưng chưa lấy được danh sách tab. Kiểm tra quyền xem Sheet.")
+        _, tabs = workbook_index(base)
         gid = selected_gid or link_gid or tabs[0].gid
         tab = next((tab for tab in tabs if tab.gid == gid), None)
         if not tab:

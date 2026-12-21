@@ -1,4 +1,3 @@
-import json
 import re
 import shutil
 
@@ -8,11 +7,12 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
-from zalo_bot.sheet_webhook import PATH, PORT, Webhook, secret_key, source_tabs
-from zalo_bot.paths import APP_DIR, DATA_DIR, SCRIPT_PATH
+from zalo_bot.sheet_webhook import PATH, PORT, Webhook, secret_key
+from zalo_bot.paths import APP_DIR, DATA_DIR
 from zalo_bot.schedules import list_schedules
 from zalo_bot.ui.design import action, caption, chip, panel
-from zalo_bot.ui.source_panel import SourcePanel, project, write_settings
+from zalo_bot.ui.source_panel import SourcePanel
+from zalo_bot.workbooks import configured_script, write_settings
 
 
 class WebhookDialog(QWidget):
@@ -61,9 +61,9 @@ class WebhookDialog(QWidget):
         self.routes.setSelectionMode(QListWidget.SelectionMode.NoSelection)
         self.routes.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.routes.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.routes.setFixedHeight(52)
         layout.addWidget(self.routes)
         self.sources.routes_changed.connect(self.show_routes)
+        self.sources.tabs.currentChanged.connect(self.reveal_route)
         self.live = QCheckBox("Gửi thật vào nhóm Zalo")
         self.live.toggled.connect(self.show_mode)
         layout.addWidget(self.live)
@@ -105,9 +105,15 @@ class WebhookDialog(QWidget):
             self.routes.addItem(route)
             self.routes.item(self.routes.count() - 1).setToolTip(route)
         self.routes.setVisible(bool(self.routes.count()))
+        self.routes.setFixedHeight(25 * min(4, max(2, self.routes.count())) + 2)
+        self.reveal_route(self.sources.tabs.currentIndex())
         self.toggle.setEnabled(bool(self.sources.files))
         self.script_button.setEnabled(bool(self.sources.files))
         self.live.setEnabled(bool(self.sources.files) and not self.bot)
+
+    def reveal_route(self, index):
+        if index >= 0:
+            self.routes.scrollToItem(self.routes.item(index))
 
     def show_mode(self):
         self.mode.setText("Gửi cả bài đăng ngay và bài hẹn giờ." if self.live.isChecked()
@@ -147,16 +153,13 @@ class WebhookDialog(QWidget):
 
     def copy_script(self):
         try:
-            tabs = source_tabs(self.sources.urls)
-            sheet, gid = tabs[0]
-            script = SCRIPT_PATH.read_text(encoding="utf-8")
+            script = configured_script(self.sources.urls)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "Apps Script", str(error))
             return
-        script = script.replace("YOUR_SPREADSHEET_ID", sheet).replace("YOUR_GID", gid)
-        script = script.replace("const OTHER_TABS = [];", f"const OTHER_TABS = {json.dumps(tabs[1:])};")
         QApplication.clipboard().setText(script)
-        self.logs.appendPlainText(f"Đã sao chép Code.gs cho {len(tabs)} tab. Dán vào dự án Apps Script riêng tư.")
+        count = sum(map(len, self.sources.files.values()))
+        self.logs.appendPlainText(f"Đã sao chép Code.gs cho {count} tab. Dán vào dự án Apps Script riêng tư.")
 
     def toggle_server(self):
         if self.bot:
@@ -187,7 +190,7 @@ class WebhookDialog(QWidget):
                     if not group:
                         self.sources.tabs.setCurrentIndex(index)
                         self.sources.group.setFocus()
-                        raise ValueError(f"Chọn nhóm nhận cho {project(key)[0]} trước khi bật gửi thật.")
+                        raise ValueError(f"Chọn nhóm nhận cho {self.sources.source_info(key)[0]} trước khi bật gửi thật.")
             bot = Webhook(DATA_DIR, urls, self.sources.groups, live, parent.executor, self.message.emit)
             summary = "\n".join(self.sources.routes())
             if live and confirm and not self.confirm_live(bot, summary):

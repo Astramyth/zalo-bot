@@ -15,6 +15,7 @@ TONES = {
     "red": (CORAL, "#FEECEE"), "purple": (LILAC, "#EFEEFC"), "gray": (MUTED, "#EDF1F6")
 }
 PATHS = {
+    "plus": "M12 4v16M4 12h16",
     "home": "M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z",
     "send": "M21 3 3 10l8 3 3 8z M11 13 21 3",
     "calendar": "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2z M3 10h18 M8 3v4m8-4v4 M8 14h1m3 0h1m3 0h1m-9 3h1m3 0h1",

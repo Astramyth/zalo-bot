@@ -1,8 +1,19 @@
-# Đăng từ giỏ hàng HVB và VHGP qua Cloudflare Tunnel
+# Đăng từ giỏ hàng Google Sheets qua Cloudflare Tunnel
 
 [Trang chủ](../README.md) · [Hướng dẫn sử dụng](huong-dan-su-dung.md) · [Kiểm thử](kiem-thu.md)
 
 Một máy có thể nhận bài từ nhiều giỏ qua cùng một webhook. Mỗi file Google Sheets là một giỏ. Các tab đã chọn trong cùng file gửi vào cùng nhóm Zalo. Bot xử lý lần lượt từng bài. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AH giữ kết quả kể cả khi chuyển trang.
+
+## Thêm giỏ hàng và chọn sheet
+
+1. Vào **Kết nối** (**Ctrl+4**). Dừng webhook nếu đang chạy. Kiểm tra lịch chờ trước khi gỡ giỏ hoặc bỏ chọn sheet.
+2. Chọn **Thêm giỏ hàng** rồi dán một liên kết Google Sheets. Dùng link chia sẻ của tệp hoặc link của bất kỳ tab nào trong tệp. Bot tự quét tên giỏ và danh sách sheet. Bạn có thể sửa tên hiển thị.
+3. Tích các sheet được phép đăng và bấm **Lưu giỏ hàng**. Giỏ mới bắt đầu với mọi ô bỏ trống. Dán lại cùng tệp sẽ mở các lựa chọn đã lưu. Các tab mới tìm thấy chỉ được cấp quyền khi bạn tích và lưu.
+4. Chọn và [lưu nhóm nhận](#chọn-nhóm-riêng-cho-từng-giỏ). Khi thêm hoặc bớt sheet, bật webhook ở chế độ thử, dùng **Sao chép Apps Script** để cập nhật `Code.gs` rồi chạy `setup` theo [hướng dẫn cài đặt](#2-cài-apps-script-một-lần). Kiểm tra [mẫu cột](#khi-nào-bot-nhận-được-yêu-cầu) trước khi cài. Bước quét chỉ đọc danh sách sheet.
+
+Để sửa, chọn giỏ rồi bấm **Chọn sheet**. Bot quét lại và tích sẵn các sheet đã lưu theo ID. Bấm **Quét lại** khi thay đổi trên Google Sheets. Nếu một sheet đã lưu không xuất hiện trong kết quả, bot đánh dấu để bạn kiểm tra trước khi bỏ chọn. **Gỡ giỏ hàng** chỉ gỡ khỏi cấu hình bot, dữ liệu Google Sheets vẫn được giữ.
+
+Bot quét được các tab Google cho phép xem qua liên kết khi chưa đăng nhập. Nếu Google yêu cầu đăng nhập hoặc mạng gặp lỗi, bot giữ cấu hình đã lưu. Không cần đổi quyền chia sẻ của giỏ đang dùng để tiếp tục chạy cấu hình cũ.
 
 ## Chọn nhóm riêng cho từng giỏ
 
@@ -13,12 +24,12 @@ Trong **Kết nối** (**Ctrl+4**), chọn tên nguồn để xem các sheet đ�
 | Hải Vân Bay | Độc quyền GH HVB, GHC |
 | VHGP | GHC_07.11.26_CĐT, Shop_10.11.26_CĐT, Shop_10.11.26_ĐQ |
 
-Tên hiển thị của hai nguồn và năm sheet được đặt trong [source_panel.py](../zalo_bot/ui/source_panel.py). Nếu đổi tên sheet trên Google, cần cập nhật tên hiển thị. Danh sách thực tế do `webhook-tabs.txt` quy định theo cặp ID tệp và gid. Thay đổi tên hiển thị không cấp thêm quyền đăng.
+Bot đọc được danh sách cũ trong `webhook-tabs.txt` và tự gộp các tab theo ID tệp. Mỗi khi lưu giỏ, bot tự ghi các cặp ID tệp và gid được phép đăng vào tệp này. Tên giỏ và tên sheet lưu riêng trong `webhook-sheet-names.json` trên máy. Nếu đổi tên sheet trên Google, mở **Chọn sheet** rồi lưu lại để cập nhật tên hiển thị.
 
 1. Trước khi đổi nhóm, chờ các lịch cũ của nguồn gửi xong hoặc hủy lịch và đợi đồng bộ. Lịch đang chờ giữ nguyên nhóm cũ. Hộp xác nhận gửi thật sẽ cảnh báo nếu có lịch không khớp với cấu hình mới.
 2. Dừng webhook. Với mỗi nguồn, nhập đúng tên nhóm hoặc chọn trong danh sách gợi ý. Bấm **Kiểm tra** để tìm nhóm bằng phiên Zalo trên máy. Thao tác này không gửi tin. Hai nguồn có thể dùng cùng tên nhóm nếu bạn chọn như vậy.
 3. Bấm **Lưu nhóm** để lưu các lựa chọn trong `webhook-groups.json` trên máy. Đổi thứ tự liên kết vẫn giữ nhóm theo ID tệp. Bản cũ dùng nhóm chung cần chọn lại cho từng nguồn lần đầu. Khi bật webhook từ giao diện, bot cũng lưu các nhóm.
-4. Đối chiếu cả hai nhóm trong phần **Webhook**. Giữ **Gửi thật vào nhóm Zalo** tắt để chạy thử. Khi bật gửi thật, đọc lại các cặp nguồn và nhóm trước khi xác nhận. Nếu chỉ đổi nhóm thì không cần cài lại Apps Script hoặc trigger.
+4. Đối chiếu các nhóm trong phần **Webhook**. Giữ **Gửi thật vào nhóm Zalo** tắt để chạy thử. Khi bật gửi thật, đọc lại các cặp nguồn và nhóm trước khi xác nhận. Nếu chỉ đổi nhóm thì không cần cài lại Apps Script hoặc trigger.
 
 Nếu đã lưu chế độ nhóm riêng, tham số khởi động `--live-group` sẽ mở trang **Kết nối** để bạn kiểm tra nhóm và tự bật gửi.
 
@@ -94,7 +105,7 @@ Sau mỗi bài gửi thành công, mở **Nhật ký → Chi tiết** để xem 
 ## 1. Mở bot ở chế độ thử
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc [chạy từ mã nguồn](../README.md#cài-đặt-và-chạy-từ-mã-nguồn). Bot ghi nhớ danh sách trong `webhook-tabs.txt` khi bật webhook. Có thể điền sẵn tệp này cạnh EXE cho lần đầu sử dụng. Bot vẫn đọc `webhook-source.txt` cũ nếu chưa có danh sách.
-2. Mở **Kết nối → Sửa liên kết**. Dán URL từng tab trên một dòng, có `gid`, rồi bấm **Lưu liên kết**. Nút **Sao chép Apps Script** tự điền ID file và gid của từng tab. Khi thêm tab, cập nhật cả danh sách trên ứng dụng và mã Apps Script rồi chạy `setup`. Mỗi file chỉ cần một trigger cho tất cả các tab được phép.
+2. [Thêm từng giỏ và chọn sheet](#thêm-giỏ-hàng-và-chọn-sheet). Nút **Sao chép Apps Script** tự điền ID file và gid của từng tab được chọn. Mỗi file chỉ cần một trigger chỉnh sửa cho tất cả các tab được phép.
 3. Bỏ chọn **Gửi thật**. Chọn cách kết nối bên dưới rồi bấm **Bật webhook**.
    - **Tên miền cố định** — [Cấu hình tunnel trên máy](#5-tunnel-cố-định-cho-máy-windows) và **bỏ chọn Dùng Cloudflare Quick Tunnel**. Bot hiển thị địa chỉ cục bộ. Dùng URL HTTPS của tên miền đã cấu hình cho Apps Script.
    - **Thử nhanh** — Chọn **Dùng Cloudflare Quick Tunnel**, chờ địa chỉ dạng `https://….trycloudflare.com/webhook/post`. Khi có URL, bấm **Sao chép URL**.

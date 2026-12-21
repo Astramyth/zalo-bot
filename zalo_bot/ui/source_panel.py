@@ -4,8 +4,7 @@ import json
 from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QHeaderView,
-    QMessageBox, QPlainTextEdit, QTabBar, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QFrame, QHBoxLayout, QHeaderView, QMessageBox, QTabBar, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
 from zalo_bot.daily_notice import TEST_GROUP
@@ -13,26 +12,8 @@ from zalo_bot.integrations.zalo_web import run_zalo
 from zalo_bot.sheet_webhook import source_tabs
 from zalo_bot.ui.dashboard import vn
 from zalo_bot.ui.design import MINT, MUTED, ComboBox, action, caption, icon
-
-
-# Only presentation uses abbreviated IDs. Authorization and routing always use full IDs.
-PROJECTS = {
-    "1IvObV…iN5c": ("Hải Vân Bay", {"648542232": "Độc quyền GH HVB", "2114237994": "GHC"}),
-    "1QYleZ…zWFg": ("VHGP", {"1813487535": "GHC_07.11.26_CĐT", "1470131364": "Shop_10.11.26_CĐT",
-                             "806700383": "Shop_10.11.26_ĐQ"}),
-}
-
-
-def project(file_id):
-    short = file_id if len(file_id) <= 12 else file_id[:6] + "…" + file_id[-4:]
-    return PROJECTS.get(short, (f"Nguồn {short}", {}))
-
-
-def write_settings(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(".tmp")
-    temp.write_text(text, encoding="utf-8")
-    temp.replace(path)
+from zalo_bot.ui.workbook_dialog import WorkbookDialog
+from zalo_bot.workbooks import project, saved_urls, workbook_urls, write_settings
 
 
 class SourcePanel(QFrame):
@@ -42,6 +23,8 @@ class SourcePanel(QFrame):
         super().__init__()
         self.webhook = webhook
         self.source_path = directory / "webhook-tabs.txt"
+        self.names_path = directory / "webhook-sheet-names.json"
+        self.names = {}
         self.groups_path = directory / "webhook-groups.json"
         self.saved = {}
         self.groups = {}
@@ -53,14 +36,18 @@ class SourcePanel(QFrame):
         layout.setContentsMargins(20, 16, 20, 18)
         layout.setSpacing(10)
         heading = QHBoxLayout()
-        heading.addWidget(caption("Nguồn Google Sheets", "section"), 1)
-        self.edit = action("Sửa liên kết", self.edit_urls, "link")
+        heading.addWidget(caption("Giỏ hàng", "section"), 1)
+        self.edit = action("Chọn sheet", lambda: self.open_workbook(self.current_file()), "link")
+        self.add = action("Thêm giỏ hàng", lambda: self.open_workbook(), "link", "plus")
         heading.addWidget(self.edit)
+        heading.addWidget(self.add)
         layout.addLayout(heading)
 
         self.tabs = QTabBar()
         self.tabs.setAccessibleName("Nguồn Google Sheets")
         self.tabs.setExpanding(False)
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self.tabs.setDrawBase(False)
         self.tabs.currentChanged.connect(self.select_source)
         layout.addWidget(self.tabs)
@@ -83,12 +70,13 @@ class SourcePanel(QFrame):
         self.sheets.setColumnWidth(2, 62)
         self.sheets.setMinimumHeight(170)
         layout.addWidget(self.sheets, 1)
-        self.empty = caption("Chưa có nguồn. Chọn “Sửa liên kết” để thêm đường dẫn Google Sheets.")
+        self.empty = caption("Chọn “Thêm giỏ hàng” và dán một liên kết Google Sheets để bắt đầu.")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty.setWordWrap(True)
         layout.addWidget(self.empty, 1)
 
         self.group_label = caption("", "field")
+        self.group_label.setWordWrap(True)
         layout.addWidget(self.group_label)
         row = QHBoxLayout()
         self.group = ComboBox()
@@ -112,17 +100,31 @@ class SourcePanel(QFrame):
         layout.addWidget(self.hint)
 
         self.load_groups()
-        for path in (self.source_path, app_dir / "webhook-tabs.txt",
-                     directory / "webhook-source.txt", app_dir / "webhook-source.txt"):
-            if path.is_file():
-                try:
-                    self.urls = path.read_text(encoding="utf-8-sig").strip()
-                    self.set_urls(self.urls)
-                    return
-                except (OSError, ValueError) as exc:
-                    self.empty.setText(f"{exc}\nChọn “Sửa liên kết” để kiểm tra lại.")
-                    break
-        self.select_source()
+        self.load_names()
+        try:
+            self.set_urls(saved_urls(directory, app_dir))
+            self.saved = {key: name for key, name in self.saved.items() if key in self.files}
+        except (OSError, ValueError) as exc:
+            self.empty.setText(f"{exc}\nChọn “Thêm giỏ hàng” để cấu hình lại.")
+            self.select_source()
+
+    def load_names(self):
+        if not self.names_path.is_file():
+            return
+        try:
+            data = json.loads(self.names_path.read_text(encoding="utf-8-sig"))
+            for key, info in data.items():
+                title, names = info["title"], info["sheets"]
+                if isinstance(title, str) and isinstance(names, dict) and all(isinstance(n, str) for n in names.values()):
+                    self.names[key] = info
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            self.webhook.logs.appendPlainText("Không đọc được tên giỏ hàng. Chọn sheet để quét lại tên.")
+
+    def source_info(self, key):
+        if key in self.names:
+            info = self.names[key]
+            return info["title"], info["sheets"]
+        return project(key)
 
     def load_groups(self):
         if not self.groups_path.is_file():
@@ -140,11 +142,12 @@ class SourcePanel(QFrame):
             self.separate = True
             self.webhook.logs.appendPlainText("Không đọc được webhook-groups.json. Nhập lại nhóm cho từng nguồn.")
 
-    def set_urls(self, urls):
+    def set_urls(self, urls, current=None):
         files = {}
-        for key, gid in source_tabs(urls):
-            files.setdefault(key, []).append(gid)
-        current = self.current_file()
+        if urls:
+            for key, gid in source_tabs(urls):
+                files.setdefault(key, []).append(gid)
+        current = current or self.current_file()
         self.urls = urls
         self.files = files
         self.groups = {key: self.groups.get(key, self.saved.get(key, "")) for key in files}
@@ -152,9 +155,11 @@ class SourcePanel(QFrame):
             while self.tabs.count():
                 self.tabs.removeTab(0)
             for key, gids in files.items():
-                index = self.tabs.addTab(f"{project(key)[0]}  ({len(gids)})")
+                title, _ = self.source_info(key)
+                label = title[:24] + "…" if len(title) > 25 else title
+                index = self.tabs.addTab(f"{label.replace('&', '&&')}  ({len(gids)})")
                 self.tabs.setTabData(index, key)
-                self.tabs.setTabToolTip(index, f"{project(key)[0]} · {len(gids)} sheet\n{key}")
+                self.tabs.setTabToolTip(index, f"{title} · {len(gids)} sheet\n{key}")
                 if key == current:
                     self.tabs.setCurrentIndex(index)
         self.select_source()
@@ -166,13 +171,14 @@ class SourcePanel(QFrame):
     def select_source(self):
         key = self.current_file()
         self.empty.setVisible(not key)
-        for widget in (self.tabs, self.sheets, self.group_label, self.group, self.save, self.check, self.hint):
+        for widget in (self.edit, self.tabs, self.sheets, self.group_label, self.group, self.save, self.check, self.hint):
             widget.setVisible(bool(key))
         if not key:
             return
-        title, names = project(key)
-        self.group_label.setText(f"Nhóm Zalo nhận bài từ {title}")
-        self.group.setAccessibleName(self.group_label.text())
+        title, names = self.source_info(key)
+        label = f"Nhóm Zalo nhận bài từ {title}"
+        self.group_label.setText(label.replace("&", "&&"))
+        self.group.setAccessibleName(label)
         with QSignalBlocker(self.group):
             self.group.clear()
             options = dict.fromkeys([*self.saved.values(), *self.groups.values(), TEST_GROUP])
@@ -234,6 +240,7 @@ class SourcePanel(QFrame):
         editable = not self.webhook.bot
         self.group.setEnabled(editable)
         self.edit.setEnabled(editable)
+        self.add.setEnabled(editable)
         self.check.setEnabled(editable and self.webhook.owner.future is None
                               and bool(self.groups.get(self.current_file())))
         self.save.setEnabled(editable and self.has_changes())
@@ -247,7 +254,7 @@ class SourcePanel(QFrame):
         self.hint.setText("Đang tìm nhóm trên Zalo Web…")
 
         def result(text):
-            self.webhook.logs.appendPlainText(f"{project(key)[0]} · {text}")
+            self.webhook.logs.appendPlainText(f"{self.source_info(key)[0]} · {text}")
             if self.current_file() == key and self.groups.get(key) == group and not self.webhook.bot:
                 self.hint.setText(str(text))
 
@@ -271,37 +278,36 @@ class SourcePanel(QFrame):
         self.webhook.logs.appendPlainText("Đã lưu nhóm nhận.\n" + "\n".join(self.routes()))
 
     def routes(self):
-        return [f"{project(key)[0]} → {group or 'Chưa chọn nhóm'}" for key, group in self.groups.items()]
+        return [f"{self.source_info(key)[0]} → {group or 'Chưa chọn nhóm'}" for key, group in self.groups.items()]
 
-    def edit_urls(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Liên kết Google Sheets")
-        dialog.resize(680, 330)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(caption("Mỗi dòng một liên kết sheet có gid. Chỉ các sheet trong danh sách này được đăng.", "body"))
-        urls = QPlainTextEdit(self.urls)
-        urls.setAccessibleName("Liên kết sheet được phép đăng")
-        urls.setPlaceholderText("https://docs.google.com/spreadsheets/d/…/edit?gid=…")
-        urls.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        layout.addWidget(urls)
-        layout.addWidget(caption("Khi thay đổi danh sách, hãy cập nhật cả Apps Script và kiểm tra lịch đang chờ."))
-        buttons = QDialogButtonBox()
-        buttons.addButton("Lưu liên kết", QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.addButton("Hủy", QDialogButtonBox.ButtonRole.RejectRole)
-        layout.addWidget(buttons)
+    def open_workbook(self, key=None):
+        dialog = WorkbookDialog(self, key)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
 
-        def apply():
-            text = urls.toPlainText().strip()
-            try:
-                source_tabs(text)
-                write_settings(self.source_path, text)
-            except (OSError, ValueError) as error:
-                QMessageBox.warning(dialog, "Không lưu được liên kết", str(error))
-                return
-            self.set_urls(text)
-            self.webhook.live.setChecked(False)
-            dialog.accept()
-
-        buttons.accepted.connect(apply)
-        buttons.rejected.connect(dialog.reject)
-        dialog.exec()
+    def save_workbook(self, key, title, selected):
+        files = self.files.copy()
+        names = self.names.copy()
+        if selected:
+            files[key] = list(selected)
+            names[key] = {"title": title, "sheets": selected}
+        else:
+            del files[key]
+            names.pop(key, None)
+        # Preserve the per-tab allowlist used by the webhook and older installations.
+        urls = workbook_urls(files)
+        if urls:
+            source_tabs(urls)
+        write_settings(self.source_path, urls)
+        self.names = names
+        try:
+            write_settings(self.names_path, json.dumps(names, ensure_ascii=False, indent=2))
+        except OSError:
+            self.webhook.logs.appendPlainText("Đã lưu quyền đăng nhưng không lưu được tên giỏ hàng và sheet.")
+        if not selected:
+            self.saved.pop(key, None)
+        changed = files != self.files
+        self.webhook.live.setChecked(False)
+        self.set_urls(urls, key)
+        if changed:
+            self.webhook.logs.appendPlainText("Đã thay đổi sheet được phép đăng. Kiểm tra lịch chờ và cập nhật Apps Script.")

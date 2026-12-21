@@ -2,7 +2,9 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from runpy import run_path
+from threading import Event
 from unittest.mock import MagicMock, call, patch
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from zalo_bot import paths
@@ -526,16 +528,27 @@ class DailyNoticeTest(unittest.TestCase):
             '<a href="https://drive.google.com/drive/folders/another">Căn khác</a>'
         ).encode()
         png, jpg, webp = b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"RIFF\x00\x00\x00\x00WEBP"
+        files = {"unit": listing, "photo": png, "payment": jpg, "loan": webp}
+        loan_started = Event()
+
+        def read(url, limit):
+            key = parse_qs(urlsplit(url).query)["id"][0]
+            if key == "photo":
+                self.assertTrue(loan_started.wait(2), "Images should download concurrently")
+            if key == "loan":
+                loan_started.set()
+            return files[key]
+
         try:
-            with patch("zalo_bot.integrations.project_photos.read_drive", side_effect=[listing, png, jpg, webp]) as request:
+            with patch("zalo_bot.integrations.project_photos.read_drive", side_effect=read) as request:
                 photos = fetch_project_photos(report, base, all_photos=True)
             self.assertEqual([photo.name for photo in photos],
                              ["can-BE601.S03-01.png", "can-BE601.S03-02.jpg", "can-BE601.S03-03.webp"])
             self.assertEqual([photo.read_bytes() for photo in photos], [png, jpg, webp])
-            self.assertEqual([url_call.args[0].split("id=")[1].split("&")[0] for url_call in request.call_args_list],
-                             ["unit", "photo", "payment", "loan"])
-            with patch("zalo_bot.integrations.project_photos.read_drive", side_effect=[listing, png, b"access denied"]):
-                with self.assertRaisesRegex(ValueError, "Chưa tải đủ 3 ảnh"):
+            self.assertEqual(request.call_count, len(files))
+            files["payment"] = b"access denied"
+            with patch("zalo_bot.integrations.project_photos.read_drive", side_effect=read):
+                with self.assertRaisesRegex(ValueError, "Chưa tải đủ 3 ảnh.*tt chuẩn.jpg"):
                     fetch_project_photos(report, base, all_photos=True)
         finally:
             for photo in base.iterdir():

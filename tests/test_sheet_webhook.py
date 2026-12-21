@@ -255,15 +255,24 @@ class WebhookTests(unittest.TestCase):
         self.assertIn("99,2 m² thông thủy", report.message)
 
     def test_vhhvb_webhook_includes_main_before_slips_in_photo_count(self):
+        from zalo_bot.activity import snapshot
+
         self.hook.live = True
         self.photos.return_value = ("VK4-83.png", "standard.jpg", "early.jpg", "18T.jpg", "fixed.jpg")
         row = dict(ROW, loans="yes")
-        self.assertEqual(self.request(row=row)[0], 202)
-        self.wait_for("READY")
-        self.request("CONFIRM", row=row)
-        self.wait_for("SENT")
+        with patch("zalo_bot.sheet_webhook.time", wraps=time) as clock:
+            clock.monotonic.side_effect = [10, 11, 15.5, 18, 26]
+            self.assertEqual(self.request(row=row)[0], 202)
+            self.wait_for("READY")
+            self.request("CONFIRM", row=row)
+            self.wait_for("SENT")
         self.assertEqual(self.sender.call_args.kwargs["photos"], self.photos.return_value)
-        self.assertIn("5 ảnh", self.request("STATUS")[1]["detail"])
+        summary = "Đã gửi chữ và 5 ảnh"
+        self.assertEqual(self.request("STATUS")[1]["detail"], summary)
+        self.assertEqual(self.request(row=row)[1]["detail"], summary)
+        ledger = snapshot(self.hook.database, int(time.time()), 3600, 24)
+        self.assertEqual(ledger.recent[0].detail, summary +
+                         "\nTổng 16.0s · Chờ lượt 1.0s · Drive 4.5s · Chờ Sheet 2.5s · Zalo 8.0s")
 
     def test_rich_post_escapes_html_and_rechecks_styles(self):
         self.hook.live = True

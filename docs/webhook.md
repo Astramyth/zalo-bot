@@ -89,6 +89,8 @@ sequenceDiagram
 
 Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu cầu để hỏi trạng thái trong lúc chờ, kể cả khi chạy thử. Nếu dòng đã chuyển sang mã khác, script dừng ghi kết quả lên dòng đó. Không cần mở cổng trên router hay triển khai Apps Script thành Web App.
 
+Sau mỗi bài gửi thành công, mở **Nhật ký → Chi tiết** để xem thời gian từ lúc bot nhận lệnh đến khi gửi xong. **Chờ lượt** là thời gian đợi các bài trước và soạn tin. **Drive** gồm tìm thư mục và tải tối đa 5 ảnh cùng lúc. **Chờ Sheet** đo thời gian đợi Apps Script kiểm tra lại dòng. **Zalo** gồm mở Chrome, chọn nhóm, gửi và xác nhận chữ cùng ảnh. Tổng này chưa tính thời gian chạy trigger trước khi bot nhận lệnh và thời gian cập nhật AH sau khi gửi.
+
 ## 1. Mở bot ở chế độ thử
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc [chạy từ mã nguồn](../README.md#cài-đặt-và-chạy-từ-mã-nguồn). Bot ghi nhớ danh sách trong `webhook-tabs.txt` khi bật webhook. Có thể điền sẵn tệp này cạnh EXE cho lần đầu sử dụng. Bot vẫn đọc `webhook-source.txt` cũ nếu chưa có danh sách.

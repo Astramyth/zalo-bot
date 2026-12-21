@@ -1,4 +1,5 @@
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from unicodedata import normalize
@@ -226,13 +227,16 @@ def fetch_project_photos(report, directory, all_photos=False):
     if not entries:
         raise ValueError(f"Không tìm được ảnh trong thư mục Drive của căn {report.unit}.")
 
-    photos = []
-    for number, (name, item) in enumerate(entries, start=1):
+    def download(indexed_entry):
+        number, (name, item) = indexed_entry
         try:
-            photos.append(download_photo(item, report.unit, directory, number, name if report.loan_photos else ""))
+            return download_photo(item, report.unit, directory, number, name if report.loan_photos else "")
         except (OSError, ValueError) as error:
             if report.loan_photos:
                 label = "hình căn" if number == 1 else f"phiếu {name}"
                 raise ProjectPhotoError(f"Không tải được {label}. Kiểm tra quyền Drive.") from error
             raise ValueError(f"Chưa tải đủ {len(entries)} ảnh. Tệp “{name}” gặp lỗi: {error}") from error
-    return tuple(photos)
+
+    # map preserves the main photo and slip order even when downloads finish out of order.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        return tuple(pool.map(download, enumerate(entries, start=1)))

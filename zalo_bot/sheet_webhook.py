@@ -238,12 +238,18 @@ class Webhook:
                 db.commit()
                 return result
             existing = db.execute("SELECT * FROM jobs WHERE id=?", (request_id,)).fetchone()
-            if existing and existing["source"] != "/".join(source):
-                raise HTTPException(409)
-            if action == "STATUS":
-                if not existing:
-                    raise HTTPException(404)
-                return {"state": existing["state"], "detail": existing["detail"]}
+            if existing:
+                if existing["source"] != "/".join(source):
+                    raise HTTPException(409)
+                # Keep the timing breakdown in the local ledger, off the Sheet.
+                detail = existing["detail"]
+                if existing["state"] == "SENT":
+                    detail = detail.partition("\n")[0]
+                result = {"state": existing["state"], "detail": detail}
+                if action == "STATUS":
+                    return result
+            elif action == "STATUS":
+                raise HTTPException(404)
             row = data["row"]
             fingerprint = hashlib.sha256(json.dumps([source, group, self.live, row],
                                                      sort_keys=True).encode()).hexdigest()
@@ -252,7 +258,7 @@ class Webhook:
                     raise HTTPException(409)
                 if action == "CONFIRM" and existing["state"] == "READY" and request_id in self.pending:
                     self.pending[request_id].set()
-                return {"state": existing["state"], "detail": existing["detail"]}
+                return result
             if action != "POST_UNIT":
                 raise HTTPException(404)
             db.execute("BEGIN IMMEDIATE")
@@ -297,7 +303,8 @@ class Webhook:
                 self.log(f"Chạy thử → {group or 'Chưa chọn nhóm'} · {template.text}")
                 state, detail = "TESTED", "Thử OK · chưa tải ảnh, chưa gửi Zalo"
                 return
-            if not self.accepting or time.monotonic() - started > 120:
+            downloading = time.monotonic()
+            if not self.accepting or downloading - started > 120:
                 detail = "Quá hạn chờ. Hãy tick lại."
                 return
             with TemporaryDirectory(prefix="zalo-hook-") as directory:
@@ -305,14 +312,22 @@ class Webhook:
                 if not photos:
                     raise ValueError("Không có ảnh.")
                 # A second signed snapshot protects against edits while queued/downloading.
+                ready = time.monotonic()
                 self.update(request_id, "READY", "Chờ kiểm tra lại dòng")
-                if not self.pending[request_id].wait(30) or not self.accepting or time.monotonic() - started > 150:
+                confirmed = self.pending[request_id].wait(30)
+                sending = time.monotonic()
+                if not confirmed or not self.accepting or sending - started > 150:
                     detail = "Chưa xác nhận lại dữ liệu. Không gửi."
                     return
                 self.update(request_id, "SENDING", "Đang gửi")
                 state, detail = "REVIEW", "Chưa xác nhận đủ chữ và ảnh. Kiểm tra nhóm trước khi thử lại."
                 run_zalo(group=group, template=template, photos=photos, unit_code=report.unit)
-                state, detail = "SENT", f"Đã gửi chữ và {len(photos)} ảnh"
+                sent = time.monotonic()
+                state = "SENT"
+                detail = (f"Đã gửi chữ và {len(photos)} ảnh\n"
+                          f"Tổng {sent - started:.1f}s · Chờ lượt {downloading - started:.1f}s"
+                          f" · Drive {ready - downloading:.1f}s · Chờ Sheet {sending - ready:.1f}s"
+                          f" · Zalo {sent - sending:.1f}s")
         except ProjectPhotoError as error:
             detail = str(error)
         except Exception as error:

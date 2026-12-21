@@ -177,8 +177,10 @@ class Webhook:
             self.stop()
             raise RuntimeError("Không khởi động được máy chủ webhook.")
 
-    def stop(self):
+    def stop(self, *, only_if_idle=False):
         with self.lock:
+            if only_if_idle and self.pending:
+                raise RuntimeError("Chờ xử lý xong bài đang gửi trước khi dừng webhook.")
             self.accepting = False
             for event in self.pending.values():
                 event.set()

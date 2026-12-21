@@ -2,9 +2,10 @@
 import sys
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from zalo_bot.ui.main_window import NoticeWindow
+from zalo_bot.paths import DATA_DIR, lock_bot
 
 
 def main():
@@ -15,6 +16,11 @@ def main():
         return 0
 
     app = QApplication(sys.argv)
+    try:
+        app.bot_lock = lock_bot(DATA_DIR)
+    except (RuntimeError, OSError) as error:
+        QMessageBox.warning(None, "Zalo Bot", str(error))
+        return 1
     app.setStyle("Fusion")
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     window = NoticeWindow()

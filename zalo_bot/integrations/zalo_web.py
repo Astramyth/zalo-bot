@@ -37,7 +37,8 @@ def select_group(page, group, expect):
         raise RuntimeError(f"Không xác nhận được tiêu đề và thành viên của nhóm “{group}” sau khi mở.") from error
 
 
-def run_zalo(group="", login=False, template=None, photos=(), unit_code="", account_info=False):
+def run_zalo(group="", login=False, template=None, photos=(), unit_code="", account_info=False,
+             *, login_view=None):
     unit_code = unit_code.strip().upper()
     if template is not None and not unit_code:
         raise ValueError("Cần mã căn trước khi gửi.")
@@ -65,12 +66,14 @@ def run_zalo(group="", login=False, template=None, photos=(), unit_code="", acco
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch_persistent_context(
-                profile, channel="chrome", headless=not login,
-                viewport={"width": 1440, "height": 900},
+                profile, channel="chrome", headless=not login or login_view is not None,
+                viewport={"width": 620 if login_view else 1440, "height": 900},
             )
             try:
                 page = browser.pages[0] if browser.pages else browser.new_page()
                 page.goto(ZALO_HOME, wait_until="domcontentloaded", timeout=30000)
+                if login and login_view:
+                    login_view.wait_for_login(page)
                 try:
                     page.locator("#contact-search-input").wait_for(timeout=180000 if login else 15000)
                 except TimeoutError as error:
@@ -99,7 +102,10 @@ def run_zalo(group="", login=False, template=None, photos=(), unit_code="", acco
         pending = profile.with_suffix(".pending")
         try:
             pending.write_text(profile.name, encoding="ascii")
-            pending.replace(marker)
+            if login_view:
+                login_view.activate(pending, marker)
+            else:
+                pending.replace(marker)
             saved = True
         finally:
             pending.unlink(missing_ok=True)

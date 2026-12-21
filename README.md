@@ -1,8 +1,12 @@
 # Bot thông báo Zalo
 
-Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets. Trên Sheet, để trống **AI** để gửi ngay hoặc nhập ngày giờ Việt Nam dạng `dd/MM/yyyy HH:mm` để hẹn. Tích **AG – ĐĂNG BÀI** và xem kết quả ở **AH**. Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch.
+**[Quản trị qua web](docs/quan-tri-web.md)** cho nhiều người cùng quản lý một bot và một tài khoản Zalo. Đóng giao diện Windows rồi mở [Mo Web.bat](Mo%20Web.bat) trên máy bot. Tạo tài khoản quản trị lần đầu và mở liên kết HTTPS cố định hiện trong cửa sổ. Cùng một Cloudflare Tunnel chuyển yêu cầu quản trị tới cổng 8766 và webhook Google Sheets tới cổng 8765.
 
-Trong [**Kết nối**](docs/webhook.md#chọn-nhóm-riêng-cho-từng-giỏ), chọn **Hải Vân Bay** (2 sheet) hoặc **VHGP** (3 sheet) để xem các sheet được phép đăng và đặt nhóm Zalo riêng cho mỗi nguồn. Nhóm này nhận cả bài đăng ngay và bài hẹn giờ.
+Đăng thông tin căn và ảnh vào nhóm Zalo từ Google Sheets. Dùng **AI** để hẹn giờ, **AG** để đăng và **AH** để xem kết quả. Chọn [**Tùy chọn đăng bài → Ẩn/hiện cột AB–AI trên mọi tab đăng bài**](docs/webhook.md#thêm-nút-ẩnhiện-cột-đăng-bài) để thu gọn hoặc mở lại cả 8 cột trên các tab đăng bài trong cùng tệp.
+
+Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch. Giỏ cần lưu nội dung đăng riêng có thể dùng [bảng bên dành cho Editor](docs/bang-ben.md).
+
+Vào [**Kết nối → Thêm giỏ hàng**](docs/webhook.md#thêm-giỏ-hàng-và-chọn-sheet), dán một liên kết Google Sheets cho mỗi giỏ. Bot quét danh sách sheet để bạn tích chọn các sheet được phép đăng. Mỗi giỏ dùng một nhóm Zalo cho cả bài đăng ngay và bài hẹn giờ.
 
 Mở **Tổng quan** để xem biểu đồ, số lượt gửi thật, lỗi và tình trạng kết nối. Bấm vào số liệu để mở danh sách tương ứng. [Hướng dẫn đọc nhật ký và kiểm tra kết nối](docs/huong-dan-su-dung.md#theo-dõi-trên-máy-windows).
 
@@ -57,8 +61,12 @@ zalo_bot/
   daily_notice.py      Soạn thông báo và giao diện dòng lệnh
   sheet_webhook.py     Xác thực, xử lý yêu cầu và lưu trạng thái
   ui/                  Tổng quan, lịch, nhật ký, kết nối và giao diện QSS
+  web/                 Trang quản trị dùng chung, tài khoản web và tunnel quản trị
+  workbooks.py         Cấu hình giỏ hàng và mẫu Apps Script cho cả hai giao diện
   integrations/        Đọc nguồn, tải ảnh Drive và thao tác với Zalo Web
 apps-script/Code.gs    Mẫu cho Google Apps Script
+apps-script/ZaloPicker.gs  Menu hẹn giờ và ẩn/hiện cột đăng bài
+apps-script/ZaloSidebar.gs  Menu và bảng bên cho người sửa giỏ
 scripts/               Công cụ đóng gói Windows
 tests/                 Kiểm thử tự động
 docs/                  Hướng dẫn sử dụng, cấu hình và kiểm thử

@@ -15,6 +15,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 import uvicorn
 
 from zalo_bot.integrations.data_sources import SheetTab
+from zalo_bot.integrations.zalo_web import ZaloGroupError
 from zalo_bot.paths import lock_bot
 from zalo_bot.web.__main__ import offer_exe_key
 from zalo_bot.web.bot import Bot, read_books
@@ -221,6 +222,16 @@ class WebTests(unittest.TestCase):
             self.assertEqual(self.call("/api/state")["mode"], "live")
             self.call("/api/zalo", dict(revision=self.bot.revision, kind="login"), 409)
             self.assertEqual(sender.call_count, 2)
+
+    def test_group_check_reports_duplicate_names_without_leaking_browser_errors(self):
+        duplicate = 'Tìm thấy nhiều nhóm tên “TEST BOT VHGP” trên Zalo Web.'
+        with patch("zalo_bot.web.bot.run_zalo", side_effect=[ZaloGroupError(duplicate), RuntimeError("private")]):
+            for expected in (duplicate, "Chưa xác nhận"):
+                self.call("/api/zalo", dict(revision=self.bot.revision, kind="group", group="TEST BOT  VHGP"))
+                self.bot.executor.submit(lambda: None).result(3)
+                result = self.call("/api/state")["result"]
+                self.assertIn(expected, result)
+                self.assertNotIn("private", result)
 
     def test_schedule_edit_and_cancel_conflict(self):
         self.add()

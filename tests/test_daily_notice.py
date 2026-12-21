@@ -348,6 +348,23 @@ class DailyNoticeTest(unittest.TestCase):
         items.filter.assert_called_once_with(has=titles.get_by_text.return_value)
         rows.click.assert_not_called()
 
+    def test_group_lookup_refreshes_empty_search_and_still_requires_full_title(self):
+        page, expect = MagicMock(), MagicMock()
+        search, items, titles = MagicMock(), MagicMock(), MagicMock()
+        locators = {"#contact-search-input": search, "[id^='group-item-'].conv-item:visible": items,
+                    ".conv-item-title__name": titles}
+        page.locator.side_effect = lambda selector: locators.get(selector, MagicMock())
+        rows = items.filter.return_value
+        rows.count.return_value = 0
+        expect.return_value.to_have_count.side_effect = [AssertionError(), None]
+
+        select_group(page, "TEST BOT VHGP", expect)
+
+        self.assertEqual(search.fill.call_args_list, [call("TEST BOT VHGP"), call("TEST BOT")])
+        titles.get_by_text.assert_called_once_with("TEST BOT VHGP", exact=True)
+        rows.click.assert_called_once_with()
+        expect.return_value.to_be_visible.assert_called_once()
+
     def test_main_photo_confirmed_before_four_slips_in_one_album(self):
         page, expect = MagicMock(), MagicMock()
         template = format_notice(parse_shop(shop_sheet(), "BE601.S03"))

@@ -14,16 +14,26 @@ class ZaloLoginRequired(RuntimeError):
     pass
 
 
+class ZaloGroupError(RuntimeError):
+    pass
+
+
 def select_group(page, group, expect):
-    page.locator("#contact-search-input").fill(group)
+    search = page.locator("#contact-search-input")
     group_title = page.locator(".conv-item-title__name").get_by_text(group, exact=True)
     rows = page.locator("[id^='group-item-'].conv-item:visible").filter(has=group_title)
-    try:
-        expect(rows).to_have_count(1, timeout=10000)
-    except AssertionError as error:
-        if rows.count() > 1:
-            raise RuntimeError(f"Tìm thấy nhiều nhóm tên “{group}” trên Zalo Web.") from error
-        raise RuntimeError(f"Không tìm thấy nhóm “{group}” trên Zalo Web. Kiểm tra tên nhóm và tài khoản đã tham gia nhóm.") from error
+    # Zalo can keep an empty result after startup sync until the query changes.
+    for query in (group, group.rsplit(" ", 1)[0], group):
+        search.fill(query)
+        try:
+            expect(rows).to_have_count(1, timeout=8000)
+            break
+        except AssertionError as error:
+            if rows.count() > 1:
+                raise ZaloGroupError(f"Tìm thấy nhiều nhóm tên “{group}” trên Zalo Web.") from error
+            search.clear()
+    else:
+        raise ZaloGroupError(f"Không tìm thấy nhóm “{group}” trên Zalo Web. Kiểm tra tên nhóm và tài khoản đã tham gia nhóm.")
     rows.click()
 
     # shortcut: verify the title and member label in Zalo Web's header until there's a supported chat API for this sender.
@@ -34,7 +44,7 @@ def select_group(page, group, expect):
     try:
         expect(title).to_be_visible(timeout=10000)
     except AssertionError as error:
-        raise RuntimeError(f"Không xác nhận được tiêu đề và thành viên của nhóm “{group}” sau khi mở.") from error
+        raise ZaloGroupError(f"Không xác nhận được tiêu đề và thành viên của nhóm “{group}” sau khi mở.") from error
 
 
 def run_zalo(group="", login=False, template=None, photos=(), unit_code="", account_info=False,

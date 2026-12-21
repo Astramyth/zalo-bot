@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from zalo_bot.activity import snapshot
 from zalo_bot.integrations.data_sources import clean_text, spreadsheet_link, workbook_index
-from zalo_bot.integrations.zalo_web import ZaloLoginRequired, run_zalo
+from zalo_bot.integrations.zalo_web import ZaloGroupError, ZaloLoginRequired, run_zalo
 from zalo_bot.schedules import change_schedule, list_schedules, local_time
 from zalo_bot.sheet_webhook import PORT, Webhook, source_tabs
 from zalo_bot.workbooks import configured_script, project, saved_urls, workbook_urls, write_settings
@@ -217,7 +217,9 @@ class Bot:
             with self.lock:
                 if kind == "account":
                     self.verified, self.account = None, ""
-                if kind == "group":
+                if kind == "group" and isinstance(exc, (ZaloGroupError, ZaloLoginRequired)):
+                    self.result = str(exc)
+                elif kind == "group":
                     self.result = f"Chưa xác nhận được nhóm “{group}”. Kiểm tra tên và phiên Zalo."
                 elif view:
                     self.result = "Đã dừng đăng nhập. Phiên đã lưu được giữ nguyên."

@@ -23,7 +23,7 @@ from zalo_bot.daily_notice import ShopNotice, format_notice
 from zalo_bot.integrations.data_sources import clean_text, promotion_text, spreadsheet_link
 from zalo_bot.integrations.project_photos import ProjectPhotoError, drive_item, fetch_project_photos
 from zalo_bot.integrations.zalo_web import run_zalo
-from zalo_bot.paths import SCRIPT_PATH, STYLE_PATH
+from zalo_bot.paths import SCRIPT_PATH, SIDEBAR_PATH, STYLE_PATH
 from zalo_bot.post_fields import webhook_fields
 from zalo_bot.schedules import check_plan, init_schedules, plan_action
 
@@ -37,6 +37,7 @@ def check_local_webhook():
     from zalo_bot.ui import webhook_dialog  # Check that the dialog is bundled.
 
     SCRIPT_PATH.read_text("utf-8")
+    SIDEBAR_PATH.read_text("utf-8")
     STYLE_PATH.read_text("utf-8")
     with TemporaryDirectory() as directory, ThreadPoolExecutor(max_workers=1) as executor:
         hook = Webhook(Path(directory), "https://docs.google.com/spreadsheets/d/check/edit?gid=0",

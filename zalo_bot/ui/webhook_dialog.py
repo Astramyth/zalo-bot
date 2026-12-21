@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from zalo_bot.sheet_webhook import PATH, PORT, Webhook, secret_key
-from zalo_bot.paths import APP_DIR, DATA_DIR
+from zalo_bot.paths import APP_DIR, DATA_DIR, SIDEBAR_PATH
 from zalo_bot.schedules import list_schedules
 from zalo_bot.ui.design import action, caption, chip, panel
 from zalo_bot.ui.source_panel import SourcePanel
@@ -96,6 +96,7 @@ class WebhookDialog(QWidget):
         buttons.addWidget(action("Sao chép khóa", self.copy_key, "link"))
         self.script_button = action("Sao chép Apps Script", self.copy_script, "link")
         buttons.addWidget(self.script_button)
+        buttons.addWidget(action("Sao chép bảng bên", self.copy_sidebar, "link"))
         layout.addLayout(buttons)
         self.show_routes()
 
@@ -160,6 +161,14 @@ class WebhookDialog(QWidget):
         QApplication.clipboard().setText(script)
         count = sum(map(len, self.sources.files.values()))
         self.logs.appendPlainText(f"Đã sao chép Code.gs cho {count} tab. Dán vào dự án Apps Script riêng tư.")
+
+    def copy_sidebar(self):
+        try:
+            QApplication.clipboard().setText(SIDEBAR_PATH.read_text("utf-8"))
+        except OSError as error:
+            QMessageBox.warning(self, "ZaloSidebar.gs", str(error))
+            return
+        self.logs.appendPlainText("Dán ZaloSidebar.gs vào Tiện ích mở rộng → Apps Script của giỏ. Điền URL /exec của dự án riêng.")
 
     def toggle_server(self):
         if self.bot:

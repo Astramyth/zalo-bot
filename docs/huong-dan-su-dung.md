@@ -2,7 +2,12 @@
 
 [Trang chủ](../README.md) · [Cài webhook](webhook.md) · [Kiểm thử](kiem-thu.md)
 
-**Nếu bạn chỉ cần đăng từ Google Sheets**, làm theo mục 1 và đọc kết quả ở mục 2. Máy chạy bot do người quản lý phụ trách. Người đăng cần quyền sửa ô **ĐĂNG BÀI** trên đúng tab.
+**Đăng bằng bảng bên** nếu giỏ có menu **Zalo**. Người quản lý có thể [cài bảng bên cho Editor](bang-ben.md). Nếu giỏ vẫn dùng các cột AB–AI, làm theo mục 1 và đọc kết quả ở mục 2.
+
+1. Mở Google Sheets trên máy tính bằng tài khoản Editor. Chọn một ô được phép sửa trên dòng căn. Mở **Zalo → Đăng bài từ dòng đã chọn**.
+2. Đối chiếu mã căn, tab, số dòng và nhãn **Chạy thử** hoặc **Gửi thật**. Điền các trường tùy chọn nếu cần. **Lưu nội dung** lưu chung cho người sửa giỏ. Các trường không sửa giữ định dạng đã chuyển từ bảng cũ. Trường đã sửa dùng văn bản thuần.
+3. Để trống giờ rồi bấm **Chạy thử** hoặc **Đăng ngay**. Muốn hẹn, chọn ngày giờ Việt Nam rồi bấm **Đặt lịch**. Khi đã có lịch, có thể **Cập nhật lịch** hoặc **Hủy lịch**.
+4. Xem kết quả dưới nút đăng. Chọn căn khác rồi bấm **Tải dòng chọn** để chuyển căn. Nếu mất kết nối, tải lại và kiểm tra nhật ký cùng nhóm trước khi đăng lại.
 
 ## 1. Đăng một căn từ Google Sheets
 

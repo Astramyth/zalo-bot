@@ -4,6 +4,7 @@ const TAB_ID = 'YOUR_GID';
 const OTHER_TABS = [];
 const TARGETS = [[FILE_ID, TAB_ID], ...OTHER_TABS];
 const POST_FIELDS = ['Tiêu đề', 'CSBH', 'Ưu đãi', 'Mô tả', 'Liên hệ'];
+const FIELD_KEYS = ['title', 'policy', 'promotion', 'description', 'contact'];
 const FIRST_FIELD = 28, CHECK = FIRST_FIELD + POST_FIELDS.length, STATUS = CHECK + 1, WHEN = CHECK + 2;
 const TITLE = ['ĐĂNG BÀI', 'TRẠNG THÁI ZALO'];
 const WHEN_TITLE = 'HẸN GIỜ ĐĂNG', VN = 'Asia/Ho_Chi_Minh';
@@ -35,7 +36,7 @@ function settings_() {
   const url = (p.WEBHOOK_URL || '').trim(), key = (p.WEBHOOK_SECRET || '').trim();
   if (!/^https:\/\/[a-z0-9.-]+\/webhook\/post$/i.test(url) || !/^[0-9a-f]{64}$/.test(key))
     throw new Error('Kiểm tra WEBHOOK_URL và WEBHOOK_SECRET trong Script Properties.');
-  return {url, key, live: p.SEND_LIVE === 'YES'};
+  return {url, key, live: p.SEND_LIVE === 'YES', store:p.SIDEBAR_STORE};
 }
 
 function callBot_(cfg, action, requestId, row) {
@@ -77,17 +78,31 @@ function checkTargets_(cfg) {
 
 // Run manually after enabling live sending in the desktop app.
 function enableTestBot() {
-  checkTargets_({...settings_(), live: true});
-  const edits = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'postOnEdit');
-  for (const fileId of new Set(TARGETS.map(t => t[0]))) {
-    if (edits.filter(t => t.getTriggerSourceId() === fileId).length !== 1)
-      throw new Error('Cần đúng một trigger postOnEdit cho mỗi file.');
+  const cfg = settings_();
+  const targets = checkTargets_({...cfg, live: true});
+  const triggers = ScriptApp.getProjectTriggers();
+  if (cfg.store) {
+    const book = SpreadsheetApp.openById(cfg.store);
+    for (const {sheet, fileId, layout} of targets) {
+      if (!book.getSheetByName(fileId + '_' + sheet.getSheetId())) throw new Error('Chạy setupSidebar cho tab mới.');
+      if (sidebarColumns_(sheet, layout.header))
+        throw new Error('Kiểm tra bản lưu riêng rồi gỡ cột đăng cũ tại ' + sheet.getName() + ' trước khi gửi thật.');
+    }
+    if (!triggers.some(t => t.getHandlerFunction() === 'processSchedules'))
+      throw new Error('Chạy setupSidebar để cài lịch.');
+  } else {
+    const edits = triggers.filter(t => t.getHandlerFunction() === 'postOnEdit');
+    for (const fileId of new Set(TARGETS.map(t => t[0]))) {
+      if (edits.filter(t => t.getTriggerSourceId() === fileId).length !== 1)
+        throw new Error('Cần đúng một trigger postOnEdit cho mỗi file.');
+    }
   }
   PropertiesService.getScriptProperties().setProperty('SEND_LIVE', 'YES');
   console.log('Đã bật SEND_LIVE · ' + TARGETS.length + ' tab');
 }
 
 function setup() {
+  requireColumns_();
   if (typeof Sheets === 'undefined') throw new Error('Thêm Google Sheets API trong mục Services.');
   const targets = testWebhook();
   for (const target of targets) setupTab_(target);
@@ -105,6 +120,7 @@ function installClock_() {
 }
 
 function setupSchedules() {
+  requireColumns_();
   for (const pair of TARGETS) {
     const {sheet, layout} = target_(pair);
     if (sheet.getRange(layout.header, CHECK, 1, 2).getDisplayValues()[0].join('|') !== TITLE.join('|'))
@@ -134,6 +150,7 @@ function setupTime_(sheet, header) {
 
 // Insert once, preserving existing checkboxes, notes, times and columns to the right.
 function setupPostFields() {
+  requireColumns_();
   locked_(() => {
     const targets = TARGETS.map(target_);
     for (const {sheet, layout} of targets) {
@@ -217,9 +234,8 @@ function setupTab_({sheet, layout}) {
 }
 
 function postFields_(sheet, span) {
-  const keys = ['title', 'policy', 'promotion', 'description', 'contact'];
   const values = span.getDisplayValues()[0].slice(FIRST_FIELD-1, CHECK-1);
-  const fields = Object.fromEntries(keys.map((key, i) => [key, values[i]]));
+  const fields = Object.fromEntries(FIELD_KEYS.map((key, i) => [key, values[i]]));
   if (!values.some(v => v.trim())) return fields;
 
   const rich = span.getRichTextValues()[0].slice(FIRST_FIELD-1, CHECK-1);
@@ -246,14 +262,14 @@ function postFields_(sheet, span) {
       cellStyles = cellStyles || span.getTextStyles()[0];
       runs = [segment(values[i], cellStyles[FIRST_FIELD-1+i])];
     }
-    if (runs.some(([, bold, color]) => bold || color)) styles[keys[i]] = runs;
+    if (runs.some(([, bold, color]) => bold || color)) styles[FIELD_KEYS[i]] = runs;
   });
   if (Object.keys(styles).length) fields.styles = styles;
   return fields;
 }
 
-function snapshot_(sheet, index, layout = layout_(sheet)) {
-  const span = sheet.getRange(index, 1, 1, CHECK - 1);
+function snapshot_(sheet, index, layout = layout_(sheet), draft) {
+  const span = sheet.getRange(index, 1, 1, (draft ? FIRST_FIELD : CHECK) - 1);
   const cells = span.getValues()[0];
   const colors = span.getBackgrounds()[0];
   const text = n => String(cells[n] ?? '').trim();
@@ -283,10 +299,10 @@ function snapshot_(sheet, index, layout = layout_(sheet)) {
     if (links.length > 1) throw new Error('Cần đúng một link Drive ở cột Hình căn.');
     photo = links[0] || cell.hyperlink || '';
   }
-  if (!hasPostFields_(sheet, layout.header)) throw new Error('Kiểm tra tiêu đề AB–AF.');
+  if (!draft && !hasPostFields_(sheet, layout.header)) throw new Error('Kiểm tra tiêu đề AB–AF.');
   return {unit, project: text(1), kind: text(layout.kind), area: text(layout.area), areaType: layout.areaType,
     building: text(layout.building), net: text(layout.net), price: text(layout.price),
-    ...postFields_(sheet, span), photo, stock,
+    ...(draft ? JSON.parse(draft.getValue()) : postFields_(sheet, span)), photo, stock,
     loans: layout.areaType === 'tim' || /VHHVB/i.test(sheet.getParent().getName()) ? 'yes' : 'no',
     blocked: blocked ? 'yes' : 'no'};
 }
@@ -297,15 +313,18 @@ function vietnamTime_(seconds) {
 
 function readTime_(cell) {
   if (cell.isBlank()) return 0;
-  const raw = cell.getDisplayValue().trim();
+  return parseTime_(cell.getFormula() ? '' : cell.getDisplayValue().trim());
+}
+
+function parseTime_(raw) {
   const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})$/.exec(raw);
-  if (parts && !cell.getFormula()) {
+  if (parts) {
     const [,d,m,y,h,min] = parts.map(Number);
     const date = new Date(Date.UTC(y,m-1,d,h,min));
     if (date.getUTCFullYear() === y && date.getUTCMonth() === m-1 && date.getUTCDate() === d &&
         date.getUTCHours() === h && date.getUTCMinutes() === min) return date.getTime()/1000 - 7*3600;
   }
-  throw new Error('Nhập AI theo dd/MM/yyyy HH:mm (giờ Việt Nam).');
+  throw new Error('Nhập giờ đăng theo dd/MM/yyyy HH:mm (giờ Việt Nam).');
 }
 
 function locked_(fn) {
@@ -342,6 +361,7 @@ function schedule_(ctx, id, due) {
 // AI is a launcher only while empty. The custom checked value can never be
 // parsed as a date or mistaken for a blank immediate-send request.
 function setupZaloButtons() {
+  requireColumns_();
   if (typeof openZaloPickerForRow_ !== 'function')
     throw new Error('Thêm ZaloPicker.gs vào dự án xử lý postOnEdit trước.');
   for (const pair of TARGETS) {
@@ -372,7 +392,9 @@ function postOnEdit(e) {
   const spreadsheetId = e.source.getId(), gid = String(sheet.getSheetId());
   if (!TARGETS.some(([id, tab]) => id === spreadsheetId && tab === gid) ||
       ![CHECK, WHEN].includes(column) || cell.getNumRows() !== 1 || cell.getNumColumns() !== 1) return;
-  const ctx = controls_(sheet, index, layout_(sheet), {...settings_(), spreadsheetId, gid});
+  const cfg = {...settings_(), spreadsheetId, gid};
+  if (cfg.store) return;
+  const ctx = controls_(sheet, index, layout_(sheet), cfg);
   if (!ctx) return;
   if (column === WHEN && typeof zaloAdEdit_ === 'function' && zaloAdEdit_(ctx)) return;
   const job = locked_(() => {
@@ -445,23 +467,27 @@ function processSchedules() {
   } finally { props.deleteProperty('SCHEDULE_BUSY'); }
 }
 
-function scheduledRow_(plan, settings) {
-  const pair = TARGETS.find(t => t.join('/') === plan.source);
-  if (!pair) return;
-  const cfg = {...settings, spreadsheetId:pair[0], gid:pair[1]};
-  const {sheet, layout} = target_(pair);
+function scheduledColumns_(plan, cfg, sheet, layout) {
   const prefix = 'Lịch ' + plan.id + ' ';
-  const note = prefix + plan.due;
   if (!hasPostFields_(sheet, layout.header)) return;
   let index = plan.idx;
-  if (index > sheet.getMaxRows() || sheet.getRange(index, STATUS).getNote() !== note) {
+  if (index > sheet.getMaxRows() || sheet.getRange(index, STATUS).getNote() !== prefix + plan.due) {
     const notes = sheet.getRange(layout.header+1, STATUS, sheet.getMaxRows()-layout.header, 1).getNotes();
     const offset = notes.findIndex(r => r[0].startsWith(prefix));
     if (offset < 0) return closePlan_(cfg, plan.id, 'CANCELLED', 'Dòng đã đổi hoặc hủy lịch.');
     index = layout.header + 1 + offset;
   }
-  const ctx = controls_(sheet, index, layout, cfg);
-  if (!ctx || ctx.status.getNote() !== note) return;
+  return controls_(sheet, index, layout, cfg);
+}
+
+function scheduledRow_(plan, settings) {
+  const pair = TARGETS.find(t => t.join('/') === plan.source);
+  if (!pair) return;
+  const cfg = {...settings, spreadsheetId:pair[0], gid:pair[1]};
+  const {sheet, layout} = target_(pair);
+  const ctx = cfg.store ? sidebarRow_(sheet, layout, cfg, plan.unit)
+                        : scheduledColumns_(plan, cfg, sheet, layout);
+  if (!ctx || ctx.status.getNote() !== 'Lịch ' + plan.id + ' ' + plan.due) return;
   const {box, status, when, code} = ctx;
   const finish = (state, detail) => {
     closePlan_(cfg, plan.id, state, detail);
@@ -484,14 +510,14 @@ function scheduledRow_(plan, settings) {
   if (plan.state === 'DUE' && due <= Date.now()/1000) return claim_(ctx, plan.id, due);
 }
 
-function deliver_({sheet, index, layout, box, status, when, code, marker, cfg, id, due}) {
+function deliver_({sheet, index, layout, box, status, when, code, marker, cfg, id, due, draft}) {
   const ownsRow = () => status.getNote() === marker && sheet.getRange(index, 3).getDisplayValue().trim() === code;
   const current = () => ownsRow() && box.isChecked() && readTime_(when) === due;
   if (due) cfg.planDue = due;
   let accepted = false, sent = false;
   let result = 'Chưa có kết quả. Kiểm tra bot.', confirmed = false;
   try {
-    const row = snapshot_(sheet, index, layout);
+    const row = snapshot_(sheet, index, layout, draft);
     if (!ownsRow() || row.unit !== code.trim()) throw new Error('Dòng vừa thay đổi.');
     const deadline = Date.now() + 240000;
     let action = 'POST_UNIT', failures = 0;
@@ -514,7 +540,7 @@ function deliver_({sheet, index, layout, box, status, when, code, marker, cfg, i
       }
       action = 'STATUS';
       if (response.state === 'READY' && !confirmed) {
-        if (JSON.stringify(snapshot_(sheet, index)) !== JSON.stringify(row) || !current())
+        if (JSON.stringify(snapshot_(sheet, index, undefined, draft)) !== JSON.stringify(row) || !current())
           throw new Error('Dòng thay đổi. Đã hủy gửi.');
         confirmed = true;
         action = 'CONFIRM';
@@ -529,19 +555,204 @@ function deliver_({sheet, index, layout, box, status, when, code, marker, cfg, i
   } catch (err) {
     result = confirmed ? 'Chưa rõ kết quả. Kiểm tra nhóm trước khi thử lại.' : 'Lỗi · ' + err.message.slice(0, 150);
   } finally {
-    if (ownsRow()) {
+    // A private status follows the unit even if the inventory was sorted mid-send.
+    if (draft ? status.getNote() === marker : ownsRow()) {
       status.setValue(result + ' · ' + Utilities.formatDate(new Date(), VN, 'HH:mm dd/MM'));
       box.uncheck();
       if (sent && due) {
         try {
           if (readTime_(when) === due) {
             when.clearContent();
-            if (typeof restoreZaloAd_ === 'function') restoreZaloAd_(when);
+            if (!draft && typeof restoreZaloAd_ === 'function') restoreZaloAd_(when);
           }
         } catch (_) { /* Keep a newer edit. */ }
       }
       status.clearNote();
     }
     if (due && !accepted) closePlan_(cfg, id, 'ERROR', result);
+  }
+}
+
+// Sidebar storage belongs to the installer, never to the shared inventory.
+function requireColumns_() {
+  if (PropertiesService.getScriptProperties().getProperty('SIDEBAR_STORE'))
+    throw new Error('Đang dùng bảng bên. Chạy setupSidebar khi thêm tab.');
+}
+
+function sidebarColumns_(sheet, header) {
+  const width = Math.min(sheet.getMaxColumns(), WHEN) - FIRST_FIELD + 1;
+  if (width < 1) return false;
+  const names = sheet.getRange(header, FIRST_FIELD, 1, width).getDisplayValues()[0].map(v => v.trim());
+  if (names.join('|') === [...POST_FIELDS, ...TITLE, WHEN_TITLE].join('|')) return true;
+  if (names.some((v,i) => TITLE.includes(v) || v === WHEN_TITLE || v === POST_FIELDS[i]))
+    throw new Error('Kiểm tra các cột đăng cũ AB–AI tại ' + sheet.getName() + '. Thiếu hoặc sai tiêu đề.');
+  return false;
+}
+
+function sidebarImport_(sheet, header) {
+  if (!sidebarColumns_(sheet, header)) return [];
+  const size = sheet.getLastRow() - header;
+  if (size < 1) return [];
+  const range = sheet.getRange(header+1, FIRST_FIELD, size, 8);
+  const rows = range.getDisplayValues(), codes = sheet.getRange(header+1, 3, size, 1).getDisplayValues();
+  if (range.getNotes().some(r => /^(Webhook |Lịch )/.test(r[6])) ||
+      sheet.getRange(header+1, CHECK, size, 1).getValues().some(r => r[0] === true))
+    throw new Error('Chờ gửi xong hoặc hủy lịch tại ' + sheet.getName() + ' trước khi chuyển.');
+  const result = [], seen = new Set();
+  for (let i = 0; i < size; i++) {
+    const code = codes[i][0].trim();
+    if (!code && !rows[i].some((v,j) => j !== 5 && v)) continue;
+    if (!code || seen.has(code.toUpperCase()))
+      throw new Error('Kiểm tra mã căn trống hoặc trùng tại ' + sheet.getName() + ' dòng ' + (header+i+1));
+    seen.add(code.toUpperCase());
+    if (!rows[i].some((v,j) => j !== 5 && v)) continue;
+    const fields = postFields_(sheet, sheet.getRange(header+i+1, 1, 1, CHECK-1));
+    if ([code, rows[i][6], rows[i][7]].some(v => v.startsWith('=')))
+      throw new Error('Kiểm tra giá trị bắt đầu bằng dấu = tại dòng ' + (header+i+1));
+    result.push([code, JSON.stringify(fields), false, rows[i][6], rows[i][7], Utilities.getUuid()]);
+  }
+  return result;
+}
+
+function setupSidebar() {
+  if (typeof Sheets === 'undefined') throw new Error('Thêm Google Sheets API trong mục Services.');
+  if (settings_().live) throw new Error('Tắt gửi thật trên bot và Apps Script trước khi chuyển.');
+  const targets = testWebhook();
+  locked_(() => {
+    const props = PropertiesService.getScriptProperties();
+    const id = props.getProperty('SIDEBAR_STORE');
+    let book = id && SpreadsheetApp.openById(id);
+    const tables = [];
+    for (const {sheet, layout, fileId} of targets) {
+      const name = fileId + '_' + sheet.getSheetId();
+      if (book && book.getSheetByName(name)) continue;
+      tables.push({name, rows:sidebarImport_(sheet, layout.header)});
+    }
+    if (!book) book = SpreadsheetApp.create('Zalo · Dữ liệu đăng bài riêng tư');
+    for (const {name, rows} of tables) {
+      const tab = book.insertSheet();
+      if (rows.length >= tab.getMaxRows()) tab.insertRowsAfter(tab.getMaxRows(), rows.length+1-tab.getMaxRows());
+      tab.getRange('A1:F1').setValues([['Mã căn','Nội dung','Đang xử lý','Trạng thái','Giờ Việt Nam','Phiên bản']]);
+      tab.getRange('A2:B').setNumberFormat('@');
+      tab.getRange('D2:F').setNumberFormat('@');
+      tab.getRange('C2:C').setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+      if (rows.length) tab.getRange(2, 1, rows.length, 6).setValues(rows);
+      tab.setName(name);
+    }
+    SpreadsheetApp.flush();
+    installClock_();
+    props.setProperty('SIDEBAR_STORE', book.getId());
+    console.log('Kho riêng · ' + book.getUrl() + ' · Không chia sẻ. Đối chiếu rồi gỡ 8 cột cũ tại giỏ hàng.');
+  });
+}
+
+function sidebarRow_(sheet, layout, cfg, unit, index) {
+  const matches = sheet.getRange('C'+(layout.header+1)+':C').createTextFinder(unit).matchEntireCell(true).findAll();
+  const found = matches.length === 1 && matches[0].getDisplayValue().trim() === unit;
+  if (index !== undefined && (!found || matches[0].getRow() !== index))
+    throw new Error('Dòng hoặc mã căn đã thay đổi, trống hoặc trùng. Chọn lại căn.');
+  const tab = SpreadsheetApp.openById(cfg.store).getSheetByName(cfg.spreadsheetId + '_' + cfg.gid);
+  if (!tab) throw new Error('Chạy setupSidebar cho tab này.');
+  const saved = tab.getRange('A2:A').createTextFinder(unit).matchEntireCell(true).findAll();
+  if (saved.length > 1) throw new Error('Trùng mã căn trong kho riêng.');
+  let row;
+  if (saved.length) row = saved[0].getRow();
+  else {
+    row = tab.getLastRow()+1;
+    if (row > tab.getMaxRows()) tab.insertRowAfter(row-1);
+    tab.getRange(row, 1, 1, 6).setValues([[unit,'{}',false,'','',Utilities.getUuid()]]);
+    tab.getRange(row, 3).insertCheckboxes();
+    tab.getRange(row, 5).setNumberFormat('@');
+  }
+  return {sheet, layout, cfg, code:found ? unit : '', index:found ? matches[0].getRow() : 0,
+    draft:tab.getRange(row,2), box:tab.getRange(row,3), status:tab.getRange(row,4),
+    when:tab.getRange(row,5), version:tab.getRange(row,6)};
+}
+
+function sidebarState_(ctx) {
+  const {status, when, draft, version, cfg} = ctx;
+  const note = status.getNote(), time = when.getDisplayValue();
+  return {fields:JSON.parse(draft.getValue()), status:status.getDisplayValue(), time, live:cfg.live,
+    scheduled:note.startsWith('Lịch '), busy:note.startsWith('Webhook '),
+    revision:JSON.stringify([version.getValue(), note, time, cfg.live])};
+}
+
+function sidebarAction_(ctx, data) {
+  const {box, status, when, draft, version, cfg} = ctx;
+  const state = sidebarState_(ctx);
+  if (data.action === 'load') return;
+  if (state.revision !== data.revision) throw new Error('Nội dung hoặc chế độ gửi đã đổi. Hãy tải lại căn.');
+  if (state.busy) throw new Error('Đang xử lý bài đăng. Hãy kiểm tra lại trạng thái.');
+  const id = state.scheduled ? status.getNote().split(' ')[1] : Utilities.getUuid();
+  if (data.action === 'cancel' && state.scheduled) {
+    closePlan_(cfg, id, 'CANCELLED', 'Đã hủy trên bảng bên.');
+    status.clearNote().setValue('Đã hủy lịch');
+    box.uncheck();
+    when.clearContent();
+    return;
+  }
+  if (!['save','post','plan'].includes(data.action) || (state.scheduled && data.action === 'post'))
+    throw new Error('Thao tác không hợp lệ. Kiểm tra lịch đang chờ.');
+  const fields = {};
+  for (const key of FIELD_KEYS) {
+    const value = data.fields?.[key];
+    if (typeof value !== 'string' || Array.from(value).length > 1000)
+      throw new Error('Mỗi trường tùy chọn tối đa 1.000 ký tự.');
+    fields[key] = value;
+    if (value === state.fields[key] && state.fields.styles?.[key]) {
+      fields.styles = fields.styles || {};
+      fields.styles[key] = state.fields.styles[key];
+    }
+  }
+  const due = data.action === 'plan' ? parseTime_(data.time) : 0;
+  if (data.action === 'plan') schedule_(ctx, id, due);
+  version.setValue(Utilities.getUuid());
+  draft.setValue(JSON.stringify(fields));
+  if (data.action === 'save') return;
+  if (due) {
+    when.setValue(vietnamTime_(due));
+    box.check();
+    return;
+  }
+  when.clearContent();
+  box.check();
+  return claim_(ctx, id, 0);
+}
+
+// The source sheet only carries a single-use digest. A reader cannot write one or recover the request from it.
+function doPost(e) {
+  const reply = value => ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
+  let verified = false;
+  try {
+    const raw = e.postData.contents;
+    if (!raw || raw.length > 32768) throw new Error();
+    const data = JSON.parse(raw);
+    const {spreadsheetId, gid, index, unit, timestamp, nonce} = data;
+    if (!TARGETS.some(([id, tab]) => id === spreadsheetId && tab === gid) ||
+        !Number.isSafeInteger(timestamp) || Math.abs(Date.now()-timestamp) > 90000 ||
+        typeof nonce !== 'string' || !/^[a-f0-9-]{36}$/.test(nonce) ||
+        !Number.isSafeInteger(index) || index < 2 || typeof unit !== 'string' ||
+        !/^[\p{L}\p{N}_][\p{L}\p{N}_./-]{1,69}$/u.test(unit) || !/\d/.test(unit)) throw new Error();
+    const cfg = {...settings_(), spreadsheetId, gid};
+    if (!cfg.store) throw new Error();
+    const digest = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8));
+    const {ctx, job} = locked_(() => {
+      const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetById(Number(gid));
+      if (!sheet || sheet.isSheetHidden()) throw new Error();
+      const proofs = sheet.createDeveloperMetadataFinder().withKey('ZALO_EDITOR').withValue(digest).find();
+      if (proofs.length !== 1) throw new Error();
+      proofs[0].remove();
+      SpreadsheetApp.flush();
+      verified = true;
+      const ctx = sidebarRow_(sheet, layout_(sheet), cfg, unit, index);
+      return {ctx, job:sidebarAction_(ctx, data)};
+    });
+    if (job) {
+      deliver_(job);
+      SpreadsheetApp.flush();
+    }
+    return reply(sidebarState_(ctx));
+  } catch (err) {
+    return reply({error:verified ? err.message.slice(0,180) : 'Không xác nhận được quyền sửa hoặc tab chưa được cấu hình.'});
   }
 }

@@ -4,6 +4,8 @@
 
 Một máy có thể nhận bài từ nhiều giỏ qua cùng một webhook. Mỗi file Google Sheets là một giỏ. Các tab đã chọn trong cùng file gửi vào cùng nhóm Zalo. Bot xử lý lần lượt từng bài. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AH giữ kết quả kể cả khi chuyển trang.
 
+**Giỏ dùng chung một link với người xem** có thể [chuyển sang bảng bên dành cho Editor](bang-ben.md). Khi đó kết quả nằm trong bảng bên. Các bước cài cột AB–AI, trigger chỉnh sửa và popup dưới đây chỉ dành cho giỏ dùng cột.
+
 ## Thêm giỏ hàng và chọn sheet
 
 1. Vào **Kết nối** (**Ctrl+4**). Dừng webhook nếu đang chạy. Kiểm tra lịch chờ trước khi gỡ giỏ hoặc bỏ chọn sheet.

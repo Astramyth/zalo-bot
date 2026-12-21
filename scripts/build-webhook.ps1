@@ -10,6 +10,7 @@ try {
     & $python -m PyInstaller --noconfirm --onefile --windowed --noupx --name ThongBaoZalo-Webhook `
         --paths $root --add-data "$root\zalo_bot\ui\main_window.qss:zalo_bot/ui" `
         --add-data "$root\apps-script\Code.gs:apps-script" `
+        --add-data "$root\apps-script\ZaloSidebar.gs:apps-script" `
         --hidden-import uvicorn.loops.asyncio --hidden-import uvicorn.protocols.http.h11_impl `
         --hidden-import uvicorn.lifespan.off --additional-hooks-dir $hooks `
         --specpath build --workpath build/webhook --distpath $DistPath zalo_bot\__main__.py

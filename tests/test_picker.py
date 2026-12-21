@@ -1,8 +1,9 @@
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
-from zalo_bot.paths import SCRIPT_PATH
+from zalo_bot.paths import SCRIPT_PATH, SIDEBAR_PATH
 
 
 @unittest.skipUnless(shutil.which("node"), "Cần Node để chạy popup Apps Script giả lập")
@@ -56,6 +57,15 @@ assert.doesNotMatch(message,/Đã (ẩn|hiện)/);
 assert.ok(skipped.every(s=>s.changes===0));
 """
         result = subprocess.run(["node", "-"], input=source + "\n" + harness, capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_editor_sidebar(self):
+        sidebar = SIDEBAR_PATH.read_text("utf-8")
+        sidebar = sidebar.replace("YOUR_WEB_APP_EXEC_URL", "https://script.google.com/macros/s/test/exec")
+        source = SCRIPT_PATH.read_text("utf-8").replace("YOUR_GID", "123")
+        harness = Path(__file__).with_name("sidebar_harness.js").read_text("utf-8")
+        result = subprocess.run(["node", "-"], input="\n".join((source, sidebar, harness)),
+                                capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_picker_controls(self):

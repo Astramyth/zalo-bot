@@ -506,6 +506,10 @@ class WebhookTests(unittest.TestCase):
                 self.assertIn("const TAB_ID = '123';", script)
                 self.assertIn('const OTHER_TABS = [["other", "456"]];', script)
                 self.assertNotIn(self.hook.key.decode(), script)
+                dialog.copy_sidebar()
+                sidebar = clipboard.return_value.setText.call_args.args[0]
+                self.assertIn("openZaloSidebar", sidebar)
+                self.assertNotIn("WEBHOOK_SECRET", sidebar)
                 self.assertFalse(dialog.live.isChecked())
                 self.assertTrue(dialog.quick.isChecked())
                 app.processEvents()

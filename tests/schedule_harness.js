@@ -17,9 +17,10 @@ const when = {isBlank:()=>!time, getFormula:()=>'', getDisplayValue:()=>time,
               setValue:v=>time=v, clearContent:()=>time=''};
 const status = {getNote:()=>note, setNote(v){note=v;return this},clearNote(){note='';return this},setValue:v=>value=v};
 const box = {isChecked:()=>checked, uncheck:()=>checked=false};
-const sheet = {getSheetId:()=>TAB_ID,getMaxRows:()=>20,getName:()=>'Shop',
+const sheet = {getSheetId:()=>TAB_ID,getParent:()=>({getId:()=>FILE_ID}),getMaxRows:()=>20,getName:()=>'Shop',
   getRange:(i,c)=>i===9?{getDisplayValues:()=>[[...TITLE,WHEN_TITLE]]}:
     ({3:{getDisplayValue:()=>unit},33:box,34:status,35:when})[c]};
+const {CHECK,WHEN}=postColumns_(sheet);
 function edit(col, val) {
   postOnEdit({range:{getSheet:()=>sheet,getRow:()=>12,getColumn:()=>col,getNumRows:()=>1,getNumColumns:()=>1},
     source:{getId:()=>FILE_ID},value:val});

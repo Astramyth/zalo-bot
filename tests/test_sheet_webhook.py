@@ -528,7 +528,7 @@ for (const [header, stock, photo] of [[8,22,24],[9,21,22],[9,19,20]]) {
   names[11]='Quà tặng vàng'; names[stock-1]='GIỎ'; names[photo-1]='HÌNH CĂN PTG';
   data[1]='Beverly'; data[2]='BE501.S04'; data[6]='Shop'; data[7]=117.2; data[8]=109.4;
   data[9]=31752133033; data[11]=1000; data[stock-1]=new Date();
-  const sheet = {getMaxColumns:()=>35,getRange(r,c){
+  const sheet = {getParent:()=>({getId:()=>FILE_ID}),getSheetId:()=>TAB_ID,getMaxColumns:()=>35,getRange(r,c){
     if (r===header && c===28) return {getDisplayValues:()=>[POST_FIELDS]};
     if (r==='A1:AA10') return {getDisplayValues:()=>rows};
     if (r==='C'+(header+1)+':C') return {createTextFinder:()=>({matchEntireCell:()=>({findAll:()=>[1]})})};
@@ -599,7 +599,7 @@ const cell = {getColumn:()=>33, getRow:()=>5, getNumRows:()=>1, getNumColumns:()
  setValue(v){status=v;return this}, getNote:()=>note, setNote(v){note=v;return this}, clearNote(){note=''}};
 const sheet = {getMaxColumns:()=>35, getSheetId:()=>456, getParent:()=>({getId:()=>'other',getName:()=>'Copy of VHHVB_Giỏ hàng'}), getName:()=>'GHC',
  getRange:(r,c)=>r==='A1:AA10'?{getDisplayValues:()=>headers}:r===4&&c===28?{getDisplayValues:()=>[POST_FIELDS]}:r===4&&c===33?{getDisplayValues:()=>[[...TITLE,WHEN_TITLE]]}
- :c===WHEN?{isBlank:()=>true}:cell};
+ :c===35?{isBlank:()=>true}:cell};
 const UrlFetchApp = {fetch:(url,p)=>{
  if(!wire)wire=p;
  return {getResponseCode:()=>200, getContentText:()=>JSON.stringify(

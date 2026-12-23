@@ -59,6 +59,52 @@ assert.ok(skipped.every(s=>s.changes===0));
         result = subprocess.run(["node", "-"], input=source + "\n" + harness, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_appended_columns_follow_tab_and_file(self):
+        picker = SCRIPT_PATH.with_name("ZaloPicker.gs").read_text("utf-8")
+        harness = r"""
+const assert = require('node:assert/strict');
+const file = {getId:()=>FILE_ID, getSheets:()=>tabs, toast(){}};
+const SpreadsheetApp = {getActiveSpreadsheet:()=>file};
+const tabs = [61,58,56].map((first,i)=>{
+  const id = 20+i, h = i ? 9 : 8, hidden = new Set([28,34]);
+  ZALO_PICKER_TABS.push(id);
+  ZALO_PICKER_STARTS[id]=POST_STARTS[FILE_ID+'/'+id]=first;
+  TARGETS.push([FILE_ID,String(id)]);
+  return {first, hidden, getSheetId:()=>id, getParent:()=>file, getMaxColumns:()=>first+7,
+    getName:()=>String(id), isSheetHidden:()=>false, isColumnHiddenByUser:c=>hidden.has(c),
+    hideColumns(c,n){for(let j=0;j<n;j++)hidden.add(c+j)},
+    showColumns(c,n){for(let j=0;j<n;j++)hidden.delete(c+j)},
+    getRange(r,c,n,w){
+      if(c===3)return {getDisplayValue:()=>'X'};
+      assert.ok(c>=first && c<first+8);
+      return {col:c,getDisplayValues:()=>Array.from({length:n},(_,j)=>
+        r+j===h ? ZALO_POST_HEADERS.slice(c-first,c-first+w) : [])};
+    }};
+});
+toggleZaloColumns();
+for(const s of tabs)assert.deepEqual([...s.hidden],[28,34,...Array.from({length:8},(_,i)=>s.first+i)]);
+toggleZaloColumns();
+for(const s of tabs){
+  assert.deepEqual([...s.hidden],[28,34]);
+  const {first,header} = zaloPickerBlock_(s);
+  const ctx=controls_(s,11,{header},{});
+  assert.deepEqual([ctx.box.col,ctx.status.col,ctx.when.col],[first+5,first+6,first+7]);
+  assert.equal(postColumns_({...s,getParent:()=>({getId:()=>'another'})}).CHECK,33);
+  const data = Array(first+4).fill('');
+  data[27]='old'; data[first-1]='new';
+  const fields=postFields_(s,{getDisplayValues:()=>[data],getRichTextValues:()=>[data.map(()=>null)],
+    getTextStyles:()=>[data.map(()=>({isBold:()=>false,getForegroundColorObject:()=>null}))]});
+  assert.equal(fields.title,'new');
+  for(const c of [33,35])postOnEdit({source:file,triggerUid:1,range:{getSheet:()=>s,getColumn:()=>c,
+    getNumRows:()=>1,getNumColumns:()=>1,getRow:()=>11}});
+  setupTab_({sheet:s,layout:{header}});
+  assert.throws(()=>setupTab_({sheet:s,layout:{header:4}}));
+}
+"""
+        source = "\n".join((SCRIPT_PATH.read_text("utf-8"), picker, harness))
+        result = subprocess.run(["node", "-"], input=source, capture_output=True, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_editor_sidebar(self):
         sidebar = SIDEBAR_PATH.read_text("utf-8")
         sidebar = sidebar.replace("YOUR_WEB_APP_EXEC_URL", "https://script.google.com/macros/s/test/exec")
@@ -83,7 +129,7 @@ const cell={getDisplayValue:()=>text,canEdit:()=>true,isPartOfMerge:()=>false,ge
   getDataValidation:()=>rule,clearDataValidations:()=>rule=null,setDataValidation:r=>rule=r,
   setNumberFormat(v){assert.equal(v,'@');return this},setValue:v=>text=v};
 const sheet={getSheetId:()=>123,isSheetHidden:()=>false,getMaxRows:()=>100,
- getRange:(r,c)=>r===1?{getDisplayValues:()=>[[],[],[],['ĐĂNG BÀI','TRẠNG THÁI ZALO','HẸN GIỜ ĐĂNG']]}:
+ getRange:(r,c)=>r===1?{getDisplayValues:()=>[[],[],[],ZALO_POST_HEADERS]}:
  ({3:{getDisplayValue:()=>code},33:box,34:{getNote:()=>note},35:cell})[c]};
 ZALO_PICKER_TABS.push(123);
 const info={gid:123,unit:code,previous:'',row:9}, good='01/01/2031 00:05';

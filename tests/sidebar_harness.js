@@ -27,7 +27,7 @@ let editor=true, row=10, unit='BE601.S12', price=12000000000, gid=TAB_ID, metada
 const hit = {getRow:()=>row,getDisplayValue:()=>unit,canEdit:()=>editor,getSheet:()=>source};
 const finder = matches=>({createTextFinder:key=>({matchEntireCell:()=>({findAll:()=>matches(key)})})});
 const source = {
-  getName:()=>'Shop',getSheetId:()=>Number(gid),isSheetHidden:()=>false,getMaxColumns:()=>27,
+  getName:()=>'Shop',getParent:()=>file,getSheetId:()=>Number(gid),isSheetHidden:()=>false,getMaxColumns:()=>27,
   getRange(r,c,h,w){
     if(r==='C10:C') return finder(key=>key===unit?[hit]:[]);
     assert.equal(r,row);
@@ -95,7 +95,7 @@ let pending=false;
 const legacyHeader=[...POST_FIELDS,...TITLE,WHEN_TITLE];
 const oldFields = Array(32).fill('');
 oldFields[27]='🔥 Mới';oldFields[31]='0123456789';
-const old = {getMaxColumns:()=>35,getName:()=>'Shop',getLastRow:()=>10,getRange(r,c,h,w){
+const old = {...source,getMaxColumns:()=>35,getLastRow:()=>10,getRange(r,c,h,w){
   if(r===9) return {getDisplayValues:()=>[legacyHeader]};
   if(c===3) return {getDisplayValues:()=>[[unit]]};
   if(c===33) return {getValues:()=>[[pending]]};

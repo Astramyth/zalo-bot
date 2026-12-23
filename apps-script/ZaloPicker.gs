@@ -1,6 +1,8 @@
 // Install in the spreadsheet's bound project. Keep webhook configuration separate.
 // Set this list to the allowed tab IDs (gid), not the spreadsheet ID.
 const ZALO_PICKER_TABS = [];
+// One-based first posting column by gid in this workbook. Unlisted tabs use AB.
+const ZALO_PICKER_STARTS = {};
 const ZALO_MENU = 'Tùy chọn đăng bài';
 const ZALO_CHOOSE = 'CHỌN GIỜ';
 const ZALO_POST_HEADERS = ['Tiêu đề', 'CSBH', 'Ưu đãi', 'Mô tả', 'Liên hệ',
@@ -8,7 +10,7 @@ const ZALO_POST_HEADERS = ['Tiêu đề', 'CSBH', 'Ưu đãi', 'Mô tả', 'Liê
 
 function zaloAdRule_() {
   return SpreadsheetApp.newDataValidation().requireCheckbox(ZALO_CHOOSE)
-    .setAllowInvalid(true).setHelpText('Bấm để chọn ngày và giờ. Tích AG sau khi AI hiện giờ.').build();
+    .setAllowInvalid(true).setHelpText('Bấm để chọn ngày và giờ. Tích ĐĂNG BÀI sau khi giờ hẹn hiện ra.').build();
 }
 
 function isZaloAdButton_(cell) {
@@ -43,18 +45,20 @@ function zaloAdEdit_({sheet, index, when, code}) {
 }
 
 function onOpen() {
+  const toggle = Object.keys(ZALO_PICKER_STARTS).length ? 'Ẩn/hiện cột đăng bài trên mọi tab'
+                                                       : 'Ẩn/hiện cột AB–AI trên mọi tab đăng bài';
   SpreadsheetApp.getUi().createMenu(ZALO_MENU)
     .addItem('Chọn ngày và giờ đăng', 'showZaloPicker')
-    .addItem('Ẩn/hiện cột AB–AI trên mọi tab đăng bài', 'toggleZaloColumns').addToUi();
+    .addItem(toggle, 'toggleZaloColumns').addToUi();
 }
 
-function zaloPickerHeader_(sheet, firstColumn) {
-  if (!sheet || !ZALO_PICKER_TABS.includes(sheet.getSheetId()) || sheet.isSheetHidden()) return 0;
-  const expected = ZALO_POST_HEADERS.slice(firstColumn - 28);
-  const rows = sheet.getRange(1, firstColumn, 9, expected.length).getDisplayValues();
-  const header = rows.findIndex(r => expected.every((title,i) => r[i] === title)) + 1;
+function zaloPickerBlock_(sheet) {
+  if (!sheet || !ZALO_PICKER_TABS.includes(sheet.getSheetId()) || sheet.isSheetHidden()) return null;
+  const first = ZALO_PICKER_STARTS[sheet.getSheetId()] ?? 28;
+  const rows = sheet.getRange(1, first, 9, ZALO_POST_HEADERS.length).getDisplayValues();
+  const header = rows.findIndex(r => ZALO_POST_HEADERS.every((title,i) => r[i] === title)) + 1;
   if (!header) throw new Error('Kiểm tra lại tiêu đề các cột đăng bài trên tab này.');
-  return header;
+  return {sheet, first, header};
 }
 
 function toggleZaloColumns() {
@@ -63,42 +67,44 @@ function toggleZaloColumns() {
   let allHidden = true;
   for (const sheet of file.getSheets()) {
     try {
-      if (!zaloPickerHeader_(sheet, 28)) continue;
-      allHidden = allHidden && ZALO_POST_HEADERS.every((_,i) => sheet.isColumnHiddenByUser(28+i));
-      targets.push(sheet);
+      const block = zaloPickerBlock_(sheet);
+      if (!block) continue;
+      allHidden = allHidden && ZALO_POST_HEADERS.every((_,i) => sheet.isColumnHiddenByUser(block.first+i));
+      targets.push(block);
     } catch (err) {
       errors.push(sheet.getName() + ' – ' + err.message);
     }
   }
   let updated = 0;
-  for (const sheet of targets) {
+  for (const {sheet, first} of targets) {
     try {
-      if (allHidden) sheet.showColumns(28, ZALO_POST_HEADERS.length);
-      else sheet.hideColumns(28, ZALO_POST_HEADERS.length);
+      if (allHidden) sheet.showColumns(first, ZALO_POST_HEADERS.length);
+      else sheet.hideColumns(first, ZALO_POST_HEADERS.length);
       updated++;
     } catch (err) {
       errors.push(sheet.getName() + ' – ' + err.message);
     }
   }
-  const result = updated ? (allHidden ? 'Đã hiện' : 'Đã ẩn') + ' cột AB–AI trên ' + updated + ' tab cho mọi người.'
+  const result = updated ? (allHidden ? 'Đã hiện' : 'Đã ẩn') + ' cột đăng bài trên ' + updated + ' tab cho mọi người.'
                          : 'Không có tab đăng bài nào được cập nhật.';
   file.toast([result, ...errors].join('\n'), ZALO_MENU, errors.length ? 10 : 5);
 }
 
 function zaloPickerRow_(sheet, row) {
-  const header = zaloPickerHeader_(sheet, 33);
-  if (!header) throw new Error('Tab này chưa bật đăng bài Zalo.');
+  const block = zaloPickerBlock_(sheet);
+  if (!block) throw new Error('Tab này chưa bật đăng bài Zalo.');
+  const {first, header} = block;
   if (!Number.isInteger(row) || row <= header || row > sheet.getMaxRows())
     throw new Error('Chọn một ô trên dòng chứa mã căn cần đăng.');
   const unit = sheet.getRange(row, 3).getDisplayValue().trim();
-  const box = sheet.getRange(row, 33), status = sheet.getRange(row, 34), when = sheet.getRange(row, 35);
+  const box = sheet.getRange(row, first+5), status = sheet.getRange(row, first+6), when = sheet.getRange(row, first+7);
   if (!unit || box.getDataValidation()?.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.CHECKBOX)
     throw new Error('Dòng này thiếu mã căn hoặc ô Đăng bài.');
   if (box.getValue() === true || /^(Lịch |Webhook )/.test(status.getNote()))
-    throw new Error('Căn đang hẹn hoặc đang xử lý. Để đổi lịch, bỏ tích AG và chờ AH báo “Đã hủy lịch” trước.');
+    throw new Error('Căn đang hẹn hoặc đang xử lý. Để đổi lịch, bỏ tích ĐĂNG BÀI và chờ “Đã hủy lịch” trước.');
   if (when.getFormula() || when.isPartOfMerge() || !when.canEdit() || !box.canEdit())
-    throw new Error('Kiểm tra quyền sửa AG, AI và công thức hoặc ô gộp ở AI.');
-  return {sheet, box, when, unit, previous:when.getDisplayValue(), row};
+    throw new Error('Kiểm tra quyền sửa ô đăng bài, giờ hẹn và công thức hoặc ô gộp ở cột hẹn giờ.');
+  return {sheet, box, when, unit, previous:when.getDisplayValue(), row, first};
 }
 
 function zaloPickerTime_(text) {
@@ -144,13 +150,13 @@ function saveZaloPicker(data, text) {
     const ctx = zaloPickerRow_(sheet, data.row);
     if (ctx.unit !== data.unit || ctx.previous !== data.previous)
       throw new Error('Dòng căn hoặc giờ hẹn đã thay đổi. Đóng và chọn lại dòng.');
-    // Script writes do not fire onEdit. Only the user's subsequent AG edit arms a post.
+    // Only the user's subsequent checkbox edit arms a post.
     ctx.when.setNumberFormat('@').setValue(text);
     if (isZaloAdButton_(ctx.when)) ctx.when.clearDataValidations();
     SpreadsheetApp.flush();
-    if (ctx.when.getDisplayValue() !== text) throw new Error('Kiểm tra lại giờ trong AI trước khi tích AG.');
-    file.setActiveRange(sheet.getRange(data.row, 33, 1, 3));
-    file.toast('Tích AG' + data.row + ' để xác nhận lịch ' + text, 'Căn ' + ctx.unit, 12);
+    if (ctx.when.getDisplayValue() !== text) throw new Error('Kiểm tra lại giờ hẹn trước khi tích ĐĂNG BÀI.');
+    file.setActiveRange(sheet.getRange(data.row, ctx.first+5, 1, 3));
+    file.toast('Tích ĐĂNG BÀI ở dòng ' + data.row + ' để xác nhận lịch ' + text, 'Căn ' + ctx.unit, 12);
   } finally { lock.releaseLock(); }
 }
 
@@ -180,7 +186,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #0a887b;outline-offs
 <div class="grid" id="days"></div>
 <div class="row time"><b>Giờ Việt Nam</b><select id="hour" aria-label="Giờ"></select> : <select id="minute" aria-label="Phút"></select></div>
 <div id="message" role="status"></div>
-<div class="row footer"><button id="cancel">Đóng</button><button id="save">Điền giờ vào AI</button></div>
+<div class="row footer"><button id="cancel">Đóng</button><button id="save">Điền giờ hẹn</button></div>
 <script>
 const data = ${JSON.stringify(data).replace(/</g, "\\u003c")};
 const $ = id => document.getElementById(id);
@@ -202,7 +208,7 @@ function summary(){
   const valid = chosen()>now;
   $('save').disabled=busy||!valid;
   $('message').className=valid?'':'error';
-  $('message').textContent=valid ? formatted()+' · Sau khi điền giờ, tích AG'+data.row+' để xác nhận lịch đăng.' : 'Giờ này đã qua. Chọn giờ muộn hơn hoặc ngày mai.';
+  $('message').textContent=valid ? formatted()+' · Tích ĐĂNG BÀI ở dòng '+data.row+' để xác nhận lịch đăng.' : 'Giờ này đã qua. Chọn giờ muộn hơn hoặc ngày mai.';
 }
 function pick(time){
   day=Math.floor(time/dayMs)*dayMs;
@@ -245,7 +251,7 @@ $('save').onclick=()=>{
   google.script.run.withSuccessHandler(()=>google.script.host.close()).withFailureHandler(err=>{
     busy=false;
     document.querySelectorAll('button,select').forEach(b=>b.disabled=false);
-    $('save').textContent='Điền giờ vào AI';
+    $('save').textContent='Điền giờ hẹn';
     showMonth(month);
     $('message').className='error';
     $('message').textContent=err.message;

@@ -2,7 +2,7 @@
 
 [Trang chủ](../README.md) · [Cài webhook](webhook.md) · [Kiểm thử](kiem-thu.md)
 
-**Đăng bằng bảng bên** nếu giỏ có menu **Zalo**. Người quản lý có thể [cài bảng bên cho Editor](bang-ben.md). Nếu giỏ vẫn dùng các cột AB–AI, làm theo mục 1 và đọc kết quả ở mục 2.
+**Đăng bằng bảng bên** nếu giỏ có menu **Zalo**. Người quản lý có thể [cài bảng bên cho Editor](bang-ben.md). Nếu giỏ có menu **Tùy chọn đăng bài**, làm theo mục 1 và đọc kết quả ở mục 2.
 
 1. Mở Google Sheets trên máy tính bằng tài khoản Editor. Chọn một ô được phép sửa trên dòng căn. Mở **Zalo → Đăng bài từ dòng đã chọn**.
 2. Đối chiếu mã căn, tab, số dòng và nhãn **Chạy thử** hoặc **Gửi thật**. Điền các trường tùy chọn nếu cần. **Lưu nội dung** lưu chung cho người sửa giỏ. Các trường không sửa giữ định dạng đã chuyển từ bảng cũ. Trường đã sửa dùng văn bản thuần.
@@ -11,7 +11,18 @@
 
 ## 1. Đăng một căn từ Google Sheets
 
-Từ bất kỳ tab nào, chọn **Tùy chọn đăng bài → Ẩn/hiện cột AB–AI trên mọi tab đăng bài**. Nếu còn cột nào trong nhóm đang hiện, một lần bấm sẽ ẩn cả 8 cột trên mọi tab đăng bài trong tệp. Khi tất cả đã ẩn, bấm lại để hiện đồng loạt.
+Từ bất kỳ tab nào, mở **Tùy chọn đăng bài** và chọn mục **Ẩn/hiện cột**. Nếu còn cột nào trong nhóm đang hiện, một lần bấm sẽ ẩn cả 8 cột trên mọi tab đăng bài trong tệp. Khi tất cả đã ẩn, bấm lại để hiện đồng loạt.
+
+Hướng dẫn bên dưới dùng vị trí cột mặc định của Hải Vân Bay. Trên giỏ VHGP thật, cuộn sang cuối tab và đối chiếu theo tên cột.
+
+| Giỏ và tab | Tiêu đề đến Liên hệ | Đăng bài | Trạng thái Zalo | Hẹn giờ đăng |
+|---|---|---|---|---|
+| Hải Vân Bay · Độc quyền GH HVB, GHC | AB–AF | AG | AH | AI |
+| VHGP · GHC_07.11.26_CĐT | BI–BM | BN | BO | BP |
+| VHGP · Shop_10.11.26_CĐT | BF–BJ | BK | BL | BM |
+| VHGP · Shop_10.11.26_ĐQ | BD–BH | BI | BJ | BK |
+
+Khi sắp xếp dữ liệu, chọn cả các cột đăng bài để nội dung và lịch đi cùng mã căn. Bộ lọc cũ có thể kết thúc trước các cột mới.
 
 Lệnh giữ nguyên dữ liệu, ô tích và lịch hẹn. Khi mở cột, người chỉ xem cũng thấy nội dung. [Cập nhật menu nếu chưa có nút](webhook.md#thêm-nút-ẩnhiện-cột-đăng-bài).
 

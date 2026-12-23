@@ -45,11 +45,15 @@ Nếu đổi nhóm nhận hoặc chế độ, các lịch cũ không được ch
 
 ### Cài menu chọn ngày giờ trên Google Sheets
 
+**Giữ vị trí cột khi cập nhật mã.** Hai mẫu mặc định dùng AB–AI. Trước khi thay mã, giữ lại cấu hình cho các tab có [vị trí cột riêng](huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets). Cột đầu tiên tính từ 1. Trong dự án gắn với giỏ, `ZALO_PICKER_STARTS` dùng gid làm khóa. Trong dự án nhận bài, `POST_STARTS` dùng khóa `ID_tệp/gid` để phân biệt tệp thật và bản sao có trùng gid. Bản tải từ web để trống hai cấu hình này.
+
+Với VHGP thật, GHC CĐT bắt đầu ở BI (61), Shop CĐT ở BF (58), Shop ĐQ ở BD (56). Chỉ định cùng vị trí ở cả hai dự án. Giữ lại hàm `zaloPickerEdit` trong dự án gắn với tệp nếu đã có. `setup` kiểm tra tám tiêu đề tại vị trí riêng và dừng nếu chúng chưa khớp. Khi chỉ cập nhật menu, không cần chạy `setup`.
+
 Mỗi file Google Sheets dùng một bản [ZaloPicker.gs](../apps-script/ZaloPicker.gs) trong **Extensions → Apps Script** của chính file đó. Tạo tệp riêng, giữ nguyên các hàm đang dùng. Điền các gid dạng số vào `ZALO_PICKER_TABS`, ví dụ `[648542232, 2114237994]`. Nếu đã có `onOpen`, gộp phần tạo menu vào hàm hiện có. Với dự án chỉ chứa popup, thêm `/** @OnlyCurrentDoc */` trên cùng để giới hạn quyền bảng tính. Không đưa khóa hay URL webhook vào mã popup.
 
 Lưu và tải lại bảng. Chọn một dòng căn, mở **Tùy chọn đăng bài → Chọn ngày và giờ đăng**. Nếu thêm vào dự án đang chạy trigger, kiểm tra quyền của tài khoản cài trigger rồi chạy `testWebhook`. Tránh cấp quyền ngoài phạm vi cần thiết. [Google hướng dẫn về hộp thoại](https://developers.google.com/apps-script/guides/dialogs) và [quyền thực thi](https://developers.google.com/apps-script/guides/services/authorization).
 
-Popup chỉ ghi văn bản vào AI. [Chỉnh sửa bằng script không kích hoạt onEdit](https://developers.google.com/apps-script/guides/triggers). Người đăng tích AG bằng tay để xác nhận lịch.
+Popup chỉ ghi văn bản vào **HẸN GIỜ ĐĂNG**. [Chỉnh sửa bằng script không kích hoạt onEdit](https://developers.google.com/apps-script/guides/triggers). Người đăng tích **ĐĂNG BÀI** bằng tay để xác nhận lịch.
 
 ### Thêm nút ẩn/hiện cột đăng bài
 

@@ -5,9 +5,17 @@ const OTHER_TABS = [];
 const TARGETS = [[FILE_ID, TAB_ID], ...OTHER_TABS];
 const POST_FIELDS = ['Tiêu đề', 'CSBH', 'Ưu đãi', 'Mô tả', 'Liên hệ'];
 const FIELD_KEYS = ['title', 'policy', 'promotion', 'description', 'contact'];
-const FIRST_FIELD = 28, CHECK = FIRST_FIELD + POST_FIELDS.length, STATUS = CHECK + 1, WHEN = CHECK + 2;
+// First posting column (one-based) per spreadsheetId/gid. Default AB.
+const POST_STARTS = {};
 const TITLE = ['ĐĂNG BÀI', 'TRẠNG THÁI ZALO'];
 const WHEN_TITLE = 'HẸN GIỜ ĐĂNG', VN = 'Asia/Ho_Chi_Minh';
+
+function postColumns_(sheet) {
+  const FIRST_FIELD = POST_STARTS[sheet.getParent().getId() + '/' + sheet.getSheetId()] ?? 28;
+  if (!Number.isInteger(FIRST_FIELD) || FIRST_FIELD < 28) throw new Error('Sai vị trí cột đăng bài.');
+  const CHECK = FIRST_FIELD + POST_FIELDS.length;
+  return {FIRST_FIELD, CHECK, STATUS: CHECK+1, WHEN: CHECK+2};
+}
 
 function target_([fileId, gid]) {
   const sheet = SpreadsheetApp.openById(fileId).getSheets().find(s => String(s.getSheetId()) === gid);
@@ -123,14 +131,20 @@ function setupSchedules() {
   requireColumns_();
   for (const pair of TARGETS) {
     const {sheet, layout} = target_(pair);
+    const {CHECK} = postColumns_(sheet);
     if (sheet.getRange(layout.header, CHECK, 1, 2).getDisplayValues()[0].join('|') !== TITLE.join('|'))
-      throw new Error('Chưa cài AG–AH tại ' + sheet.getName());
+      throw new Error('Chưa cài cột đăng bài và trạng thái tại ' + sheet.getName());
     setupTime_(sheet, layout.header);
   }
   installClock_();
 }
 
 function setupTime_(sheet, header) {
+  const {FIRST_FIELD, WHEN, STATUS} = postColumns_(sheet);
+  if (FIRST_FIELD !== 28) {
+    requirePostBlock_(sheet, header);
+    return;
+  }
   if (sheet.getMaxColumns() < WHEN) sheet.insertColumnAfter(STATUS);
   const size = sheet.getMaxRows() - header;
   const range = sheet.getRange(header, WHEN, size + 1, 1);
@@ -155,6 +169,7 @@ function setupPostFields() {
     const targets = TARGETS.map(target_);
     for (const {sheet, layout} of targets) {
       const h = layout.header;
+      const {FIRST_FIELD, CHECK} = postColumns_(sheet);
       const current = sheet.getRange(h, FIRST_FIELD, 1, 3).getDisplayValues()[0];
       if (current.join('|') === [...TITLE, WHEN_TITLE].join('|')) {
         const range = sheet.getRange(h+1, FIRST_FIELD, sheet.getMaxRows()-h, 2);
@@ -167,18 +182,31 @@ function setupPostFields() {
       }
     }
     for (const {sheet, layout} of targets) {
+      const {FIRST_FIELD} = postColumns_(sheet);
       setupFields_(sheet, layout.header);
       console.log(sheet.getName() + ' · ' + sheet.getRange(layout.header, FIRST_FIELD, 1, 8).getDisplayValues()[0].join(' | '));
     }
   });
 }
 
+// Custom blocks are preinstalled. Never move or initialize inventory columns here.
+function requirePostBlock_(sheet, h) {
+  const {FIRST_FIELD, WHEN} = postColumns_(sheet);
+  const expected = [...POST_FIELDS, ...TITLE, WHEN_TITLE];
+  if (sheet.getMaxColumns() < WHEN ||
+      sheet.getRange(h, FIRST_FIELD, 1, expected.length).getDisplayValues()[0].join('|') !== expected.join('|'))
+    throw new Error('Kiểm tra vùng đăng bài tại ' + sheet.getName());
+}
+
 function hasPostFields_(sheet, h) {
+  const {FIRST_FIELD, CHECK} = postColumns_(sheet);
   return sheet.getMaxColumns() >= CHECK-1 &&
     sheet.getRange(h, FIRST_FIELD, 1, POST_FIELDS.length).getDisplayValues()[0].join('|') === POST_FIELDS.join('|');
 }
 
 function setupFields_(sheet, h) {
+  const {FIRST_FIELD, WHEN} = postColumns_(sheet);
+  if (FIRST_FIELD !== 28) return requirePostBlock_(sheet, h);
   if (hasPostFields_(sheet, h)) return;
   if (sheet.getMaxColumns() < FIRST_FIELD) sheet.insertColumnsAfter(sheet.getMaxColumns(), FIRST_FIELD-sheet.getMaxColumns());
   const existing = sheet.getRange(h, FIRST_FIELD).getDisplayValue();
@@ -211,6 +239,8 @@ function setupFields_(sheet, h) {
 }
 
 function setupTab_({sheet, layout}) {
+  const {FIRST_FIELD, CHECK, STATUS, WHEN} = postColumns_(sheet);
+  if (FIRST_FIELD !== 28) return requirePostBlock_(sheet, layout.header);
   setupFields_(sheet, layout.header);
   if (sheet.getMaxColumns() < WHEN) sheet.insertColumnsAfter(sheet.getMaxColumns(), WHEN-sheet.getMaxColumns());
   const first = layout.header + 1;
@@ -234,6 +264,7 @@ function setupTab_({sheet, layout}) {
 }
 
 function postFields_(sheet, span) {
+  const {FIRST_FIELD, CHECK} = postColumns_(sheet);
   const values = span.getDisplayValues()[0].slice(FIRST_FIELD-1, CHECK-1);
   const fields = Object.fromEntries(FIELD_KEYS.map((key, i) => [key, values[i]]));
   if (!values.some(v => v.trim())) return fields;
@@ -269,7 +300,7 @@ function postFields_(sheet, span) {
 }
 
 function snapshot_(sheet, index, layout = layout_(sheet), draft) {
-  const span = sheet.getRange(index, 1, 1, (draft ? FIRST_FIELD : CHECK) - 1);
+  const span = sheet.getRange(index, 1, 1, draft ? 27 : postColumns_(sheet).CHECK - 1);
   const cells = span.getValues()[0];
   const colors = span.getBackgrounds()[0];
   const text = n => String(cells[n] ?? '').trim();
@@ -299,7 +330,7 @@ function snapshot_(sheet, index, layout = layout_(sheet), draft) {
     if (links.length > 1) throw new Error('Cần đúng một link Drive ở cột Hình căn.');
     photo = links[0] || cell.hyperlink || '';
   }
-  if (!draft && !hasPostFields_(sheet, layout.header)) throw new Error('Kiểm tra tiêu đề AB–AF.');
+  if (!draft && !hasPostFields_(sheet, layout.header)) throw new Error('Kiểm tra tiêu đề các cột soạn bài.');
   return {unit, project: text(1), kind: text(layout.kind), area: text(layout.area), areaType: layout.areaType,
     building: text(layout.building), net: text(layout.net), price: text(layout.price),
     ...(draft ? JSON.parse(draft.getValue()) : postFields_(sheet, span)), photo, stock,
@@ -338,6 +369,8 @@ function locked_(fn) {
 }
 
 function controls_(sheet, index, layout, cfg) {
+  const {FIRST_FIELD, CHECK, STATUS, WHEN} = postColumns_(sheet);
+  if (FIRST_FIELD !== 28) requirePostBlock_(sheet, layout.header);
   const titles = sheet.getRange(layout.header, CHECK, 1, 3).getDisplayValues()[0];
   if (index <= layout.header || titles.join('|') !== [...TITLE, WHEN_TITLE].join('|')) return null;
   return {sheet, index, layout, cfg, box: sheet.getRange(index, CHECK), status: sheet.getRange(index, STATUS),
@@ -366,8 +399,10 @@ function setupZaloButtons() {
     throw new Error('Thêm ZaloPicker.gs vào dự án xử lý postOnEdit trước.');
   for (const pair of TARGETS) {
     const {sheet, layout:{header}} = target_(pair);
+    const {FIRST_FIELD, WHEN} = postColumns_(sheet);
+    if (FIRST_FIELD !== 28) requirePostBlock_(sheet, header);
     const title = sheet.getRange(header, WHEN);
-    if (title.getValue() !== WHEN_TITLE) throw new Error('Kiểm tra AI tại ' + sheet.getName());
+    if (title.getValue() !== WHEN_TITLE) throw new Error('Kiểm tra cột hẹn giờ tại ' + sheet.getName());
     const count = sheet.getLastRow() - header;
     if (count < 1) continue;
     const cells = sheet.getRange(header+1, WHEN, count, 1);
@@ -382,8 +417,8 @@ function setupZaloButtons() {
       }
     }
     if (added) cells.setDataValidations(rules);
-    title.setNote('Bấm ô vuông bên dưới để chọn ngày và giờ Việt Nam. Chờ AI hiện giờ rồi tích AG để hẹn. Để trống AI và tích AG để đăng ngay.');
-    console.log(sheet.getName() + ' · Thêm ' + added + ' nút AI');
+    title.setNote('Bấm ô vuông để chọn ngày và giờ Việt Nam. Chờ giờ hẹn hiện ra rồi tích ĐĂNG BÀI. Để trống giờ nếu muốn đăng ngay.');
+    console.log(sheet.getName() + ' · Thêm ' + added + ' nút chọn giờ');
   }
 }
 
@@ -391,7 +426,9 @@ function postOnEdit(e) {
   const cell = e.range, sheet = cell.getSheet(), index = cell.getRow(), column = cell.getColumn();
   const spreadsheetId = e.source.getId(), gid = String(sheet.getSheetId());
   if (!TARGETS.some(([id, tab]) => id === spreadsheetId && tab === gid) ||
-      ![CHECK, WHEN].includes(column) || cell.getNumRows() !== 1 || cell.getNumColumns() !== 1) return;
+      cell.getNumRows() !== 1 || cell.getNumColumns() !== 1) return;
+  const {CHECK, WHEN} = postColumns_(sheet);
+  if (column !== CHECK && column !== WHEN) return;
   const cfg = {...settings_(), spreadsheetId, gid};
   if (cfg.store) return;
   const ctx = controls_(sheet, index, layout_(sheet), cfg);
@@ -468,6 +505,7 @@ function processSchedules() {
 }
 
 function scheduledColumns_(plan, cfg, sheet, layout) {
+  const {STATUS} = postColumns_(sheet);
   const prefix = 'Lịch ' + plan.id + ' ';
   if (!hasPostFields_(sheet, layout.header)) return;
   let index = plan.idx;
@@ -580,16 +618,18 @@ function requireColumns_() {
 }
 
 function sidebarColumns_(sheet, header) {
+  const {FIRST_FIELD, WHEN} = postColumns_(sheet);
   const width = Math.min(sheet.getMaxColumns(), WHEN) - FIRST_FIELD + 1;
   if (width < 1) return false;
   const names = sheet.getRange(header, FIRST_FIELD, 1, width).getDisplayValues()[0].map(v => v.trim());
   if (names.join('|') === [...POST_FIELDS, ...TITLE, WHEN_TITLE].join('|')) return true;
   if (names.some((v,i) => TITLE.includes(v) || v === WHEN_TITLE || v === POST_FIELDS[i]))
-    throw new Error('Kiểm tra các cột đăng cũ AB–AI tại ' + sheet.getName() + '. Thiếu hoặc sai tiêu đề.');
+    throw new Error('Kiểm tra các cột đăng cũ tại ' + sheet.getName() + '. Thiếu hoặc sai tiêu đề.');
   return false;
 }
 
 function sidebarImport_(sheet, header) {
+  const {FIRST_FIELD, CHECK} = postColumns_(sheet);
   if (!sidebarColumns_(sheet, header)) return [];
   const size = sheet.getLastRow() - header;
   if (size < 1) return [];

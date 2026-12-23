@@ -22,7 +22,7 @@ from zalo_bot.activity import rejected
 from zalo_bot.daily_notice import ShopNotice, format_notice
 from zalo_bot.integrations.data_sources import clean_text, promotion_text, spreadsheet_link
 from zalo_bot.integrations.project_photos import ProjectPhotoError, drive_item, fetch_project_photos
-from zalo_bot.integrations.zalo_web import run_zalo
+from zalo_bot.integrations.zalo_web import ZaloComposeError, ZaloGroupError, ZaloLoginRequired, run_zalo
 from zalo_bot.paths import SCRIPT_PATH, SIDEBAR_PATH, STYLE_PATH
 from zalo_bot.post_fields import webhook_fields
 from zalo_bot.schedules import check_plan, init_schedules, plan_action
@@ -331,6 +331,12 @@ class Webhook:
                           f"Tổng {sent - started:.1f}s · Chờ lượt {downloading - started:.1f}s"
                           f" · Drive {ready - downloading:.1f}s · Chờ Sheet {sending - ready:.1f}s"
                           f" · Zalo {sent - sending:.1f}s")
+        except ZaloLoginRequired:
+            state, detail = "ERROR", "Chưa gửi. Kiểm tra phiên đăng nhập Zalo."
+        except ZaloGroupError:
+            state, detail = "ERROR", "Chưa gửi. Không xác nhận được nhóm nhận trên Zalo."
+        except ZaloComposeError as error:
+            state, detail = "ERROR", f"Chưa gửi. {error}"
         except ProjectPhotoError as error:
             detail = str(error)
         except Exception as error:

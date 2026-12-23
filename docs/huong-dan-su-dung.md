@@ -95,6 +95,7 @@ Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hìn
 | Thiếu link ảnh / Không tải được ảnh | Kiểm tra cột Hình căn trỏ đến đúng tệp hoặc thư mục Drive của căn. Nhờ người quản lý kiểm tra quyền tải ảnh. |
 | Check Admin | Liên hệ quản lý để xác nhận tình trạng căn trước khi đăng. |
 | Dòng thay đổi. Đã hủy gửi. | Kiểm tra lại toàn bộ dòng và tình trạng căn trước khi tạo yêu cầu mới. |
+| Chưa gửi | Bot dừng trước khi bấm Gửi. Kiểm tra phiên Zalo, nhóm nhận hoặc ô soạn tin theo thông báo. Giữ lại nội dung cần dùng trước khi xóa bản nháp. |
 | Chưa rõ kết quả / Chưa xác nhận đủ chữ và ảnh / Bot đã khởi động lại | Mở nhóm, tìm mã căn theo giờ ghi ở AH. Nếu chỉ thiếu ảnh, gửi bổ sung phần thiếu. |
 | AH trống, vẫn hiện giờ cũ hoặc báo lỗi kết nối | Báo người quản lý tên tab, mã căn, số dòng, giờ thao tác và thông báo lỗi. |
 

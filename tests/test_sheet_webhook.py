@@ -338,6 +338,24 @@ class WebhookTests(unittest.TestCase):
         self.sender.assert_called_once()
         self.assertEqual(self.sender.call_args.kwargs["group"], "Test only")
 
+    def test_failures_before_send_report_the_stage_without_exposing_the_group(self):
+        from zalo_bot.integrations.zalo_web import ZaloComposeError, ZaloGroupError, ZaloLoginRequired
+        self.hook.live = True
+        for error, stage in [(ZaloGroupError("Private group name"), "nhóm"),
+                             (ZaloLoginRequired("Private account"), "đăng nhập"),
+                             (ZaloComposeError("Nhóm đang có bản nháp."), "bản nháp")]:
+            with self.subTest(stage=stage):
+                self.job = str(uuid4())
+                self.sender.side_effect = error
+                self.request()
+                self.wait_for("READY")
+                self.request("CONFIRM")
+                self.wait_for("ERROR")
+                detail = self.request("STATUS")[1]["detail"]
+                self.assertIn("Chưa gửi", detail)
+                self.assertIn(stage, detail)
+                self.assertNotIn("Private", detail)
+
     def test_ambiguous_delivery_does_not_retry(self):
         self.hook.live = True
         self.sender.side_effect = RuntimeError("Đã gửi chữ. Ảnh lỗi.")

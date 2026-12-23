@@ -18,6 +18,10 @@ class ZaloGroupError(RuntimeError):
     pass
 
 
+class ZaloComposeError(RuntimeError):
+    """The send button has not been pressed. Keep the message safe for Sheets."""
+
+
 def select_group(page, group, expect):
     search = page.locator("#contact-search-input")
     group_title = page.locator(".conv-item-title__name").get_by_text(group, exact=True)
@@ -150,12 +154,15 @@ def draft_matches(template, blocks):
 def compose_notice(page, template):
     plain = page.locator("#richInput:visible")
     if plain.count() and plain.inner_text().strip():
-        raise RuntimeError("Nhóm đang có bản nháp. Xử lý bản nháp trước khi gửi.")
-    editor = page.locator(".input-v4[contenteditable='true']:visible")
+        raise ZaloComposeError("Nhóm đang có bản nháp. Xử lý bản nháp trước khi gửi.")
+    editor = page.locator(
+        ".input-v4[contenteditable='true']:visible, "
+        ".chat-input-content .tiptap.ProseMirror[contenteditable='true']:visible"
+    )
     if not editor.count():
         page.locator("[data-id='div_RTF_Menu']:visible").click(timeout=6000)
-    if editor.inner_text().strip():
-        raise RuntimeError("Nhóm đang có bản nháp. Xử lý bản nháp trước khi gửi.")
+    if editor.inner_text(timeout=6000).strip():
+        raise ZaloComposeError("Nhóm đang có bản nháp. Xử lý bản nháp trước khi gửi.")
 
     editor.focus()
     editor.evaluate("""(el, draft) => {
@@ -164,14 +171,28 @@ def compose_notice(page, template):
         clipboard.setData('text/html', draft.html);
         el.dispatchEvent(new ClipboardEvent('paste', {clipboardData: clipboard, bubbles: true, cancelable: true}));
     }""", {"text": template.text, "html": template.html})
-    blocks = editor.evaluate("""el => Array.from(el.querySelectorAll('[data-component=rtf-block]'),
-        row => Array.from(row.children, span => [
-            span.textContent, Number(span.style.fontWeight) >= 500 || span.style.fontWeight === 'bold',
-            span.style.color
-        ]))""")
+    blocks = editor.evaluate("""el => {
+        if (el.matches('.ProseMirror')) {
+            // Tiptap mixes bare text and nested formatting, with color on a parent span.
+            return Array.from(el.querySelectorAll(':scope > p'), row => {
+                const runs = [], walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                    const parent = node.parentElement;
+                    const color = parent.closest('[data-text-color-token], span[style*="color:"]');
+                    runs.push([node.data, !!parent.closest('strong, b'), color ? getComputedStyle(color).color : '']);
+                }
+                return runs;
+            });
+        }
+        return Array.from(el.querySelectorAll('[data-component=rtf-block]'),
+            row => Array.from(row.children, span => [
+                span.textContent, Number(span.style.fontWeight) >= 500 || span.style.fontWeight === 'bold',
+                span.style.color
+            ]));
+    }""")
     if not draft_matches(template, blocks):
         editor.fill("")
-        raise RuntimeError("Nội dung hoặc màu chữ trong Zalo khác bản xem trước.")
+        raise ZaloComposeError("Nội dung hoặc màu chữ trong Zalo khác bản xem trước.")
 
 
 def sent_pattern(text):
@@ -182,9 +203,14 @@ def sent_pattern(text):
 
 
 def send_notice(page, group, unit_code, template, photos, expect):
+    from playwright.sync_api import Error
+
     outgoing = page.locator("[class*='message-frame'].me")
     sent_text = outgoing.filter(has_text=sent_pattern(template.text))
-    compose_notice(page, template)
+    try:
+        compose_notice(page, template)
+    except Error as error:
+        raise ZaloComposeError("Không thao tác được với ô soạn tin Zalo. Kiểm tra bản nháp trong nhóm.") from error
     before = sent_text.count()
     page.locator(".send-msg-btn[data-translate-title='STR_SEND']:visible").click(timeout=6000)
     try:

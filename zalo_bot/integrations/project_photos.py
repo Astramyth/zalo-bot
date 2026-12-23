@@ -12,7 +12,8 @@ from bs4 import BeautifulSoup
 
 PHOTO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
-SLIP_LABELS = ("TT Chuẩn", "TT Sớm", "18T", "Vay LSCĐ")
+OPUS_SLIPS = {"ttgiãn": "TT Giãn", "vay80%15t": "Vay 80%_15T", "vay80%51t": "Vay 80%_51T"}
+SLIP_LABELS = ("TT Chuẩn", "TT Sớm", "18T", "Vay LSCĐ", *OPUS_SLIPS.values())
 
 
 class ProjectPhotoError(ValueError):
@@ -119,8 +120,8 @@ def photo_entries(listing):
             if item.kind == "file" and Path(name).suffix.lower() in PHOTO_EXTENSIONS and not archived(name.casefold())]
 
 
-def select_payment_slips(listing):
-    """VHGP keeps LSCĐ at the root, VHHVB inside VAY 70% beside 18T."""
+def select_payment_slips(listing, project):
+    """Keep Opus One's 80% offers separate from the standard 70% set."""
     matches = {label: {} for label in SLIP_LABELS}
 
     def collect(entries, names):
@@ -130,10 +131,14 @@ def select_payment_slips(listing):
             if key in names:
                 matches[names[key]][item.identifier] = item
 
-    collect(listing, {"ttchuẩn": "TT Chuẩn", "ttsớm": "TT Sớm", "ttvaylscd": "Vay LSCĐ"})
-    for name, child in listing:
-        if child.kind == "folder" and re.fullmatch(r"vay\s+(?:htls\s+)?70\s*%", name, re.I):
-            collect(folder_entries(child), {"18t": "18T", "vay70%lscd": "Vay LSCĐ", "ttvaylscd": "Vay LSCĐ"})
+    collect(listing, {"ttchuẩn": "TT Chuẩn"})
+    if project.casefold() in {"the opus one", "opus one"}:
+        collect(listing, OPUS_SLIPS)
+    if not any(matches[label] for label in OPUS_SLIPS.values()):
+        collect(listing, {"ttsớm": "TT Sớm", "ttvaylscd": "Vay LSCĐ"})
+        for name, child in listing:
+            if child.kind == "folder" and re.fullmatch(r"vay\s+(?:htls\s+)?70\s*%", name, re.I):
+                collect(folder_entries(child), {"18t": "18T", "vay70%lscd": "Vay LSCĐ", "ttvaylscd": "Vay LSCĐ"})
 
     duplicates = [label for label, files in matches.items() if len(files) > 1]
     if duplicates:
@@ -220,7 +225,7 @@ def fetch_project_photos(report, directory, all_photos=False):
     entries = select_photos(listing, report.unit, main_only=report.loan_photos)
     if report.loan_photos:
         main = entries[0][1]
-        slips = select_payment_slips(listing)
+        slips = select_payment_slips(listing, report.project)
         if any(item.identifier == main.identifier for _, item in slips):
             raise ProjectPhotoError("Hình căn và phiếu trỏ đến cùng một ảnh. Kiểm tra thư mục Drive.")
         entries = [("Hình Căn", main), *slips]

@@ -598,6 +598,27 @@ class DailyNoticeTest(unittest.TestCase):
             self.assertEqual(fetch_project_photos(current, "."), ("main", "normal", "early", "fixed"))
             fallback.assert_not_called()
 
+    def test_opus_one_sends_the_unit_and_four_matching_slips_in_order(self):
+        source = shop_sheet().replace("BE601.S03", "OS221.07").replace("Beverly", "The Opus One")
+        report = replace(parse_shop(source, "OS221.07", "GHC"), photo_link=DriveItem("folder", "unit"))
+        root = [("Vay 80%_51T.jpg", DriveItem("file", "51")), ("TT Giãn.jpg", DriveItem("file", "stretch")),
+                ("Hình Căn.jpg", DriveItem("file", "main")), ("Vay 80%_15T.jpg", DriveItem("file", "15")),
+                ("TT Chuẩn.jpg", DriveItem("file", "normal"))]
+        with (patch("zalo_bot.integrations.project_photos.folder_entries", return_value=root),
+              patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier)):
+            expected = ("main", "normal", "stretch", "15", "51")
+            self.assertEqual(fetch_project_photos(report, "."), expected)
+            root.extend([("TT Sớm.jpg", DriveItem("file", "early")), ("VAY 70%", DriveItem("folder", "loan")),
+                         ("Vay 80%_15T_cũ.jpg", DriveItem("file", "old"))])
+            self.assertEqual(fetch_project_photos(report, ".", True), expected)
+            root.pop(0)
+            self.assertEqual(fetch_project_photos(report, "."), expected[:-1])
+            root.append(("VAY 80% - 15T.PNG", DriveItem("file", "other")))
+            with self.assertRaisesRegex(ValueError, "Trùng phiếu Vay 80%_15T"):
+                fetch_project_photos(report, ".")
+            root[:] = [("Hình Căn.jpg", DriveItem("file", "main")), ("TT Sớm.jpg", DriveItem("file", "early"))]
+            self.assertEqual(fetch_project_photos(report, "."), ("main", "early"))
+
     def test_vhhvb_fixed_loan_is_in_subfolder_and_archived_images_are_excluded(self):
         report = replace(parse_shop(shop_sheet(), "BE601.S03"), unit="VK4-83", area_label="Diện tích đất", loan_photos=True,
                          photo_link=DriveItem("folder", "root"))

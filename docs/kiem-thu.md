@@ -21,7 +21,7 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 2. Kiểm tra GHC với một căn Bạch Vân. Đối chiếu mã căn, diện tích đất và diện tích xây dựng. Nếu thiếu link Drive, webhook phải báo thiếu ảnh.
 3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, **DT TT**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
 4. Trên tab Shop CĐT của VHGP, kiểm tra **BE601.S12** có hình căn đầu tiên, tiếp đến là TT Chuẩn, TT Sớm, 18T và TT Vay LSCĐ. Thử **BE601.S03** để kiểm tra thư mục dự phòng Beverly khi link gốc trống.
-5. Trên GHC CĐT của VHGP, kiểm tra **OS221.07** có hình căn và TT Chuẩn, còn **S6.0517.12** chỉ có hình căn khi thư mục vẫn giữ các tệp mẫu.
+5. Trên GHC CĐT của VHGP, kiểm tra **OS221.07** của The Opus One có hình căn đứng đầu, sau đó là TT Chuẩn, TT Giãn, Vay 80%_15T và Vay 80%_51T. Với **S6.0517.12**, kiểm tra bot chỉ chọn hình căn khi thư mục vẫn giữ các tệp mẫu.
 
 ### Kiểm tra checkbox trên bản sao HVB
 

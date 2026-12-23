@@ -56,12 +56,14 @@ Bot lấy mã căn, loại căn, hai diện tích và giá trước VAT từ dò
 
 **Hình căn và phiếu thanh toán của VHGP và VHHVB.** Bot gửi tin chữ, sau đó gửi riêng hình căn. Khi Zalo xác nhận hình căn đã gửi, bot gửi tiếp các phiếu có sẵn theo thứ tự dưới đây, gộp thành một album nếu có nhiều phiếu. Đủ bộ là **1 hình căn và 4 phiếu**. Quy tắc này áp dụng cho gửi ngay và hẹn giờ.
 
-| Thứ tự | VHGP | VHHVB |
-|---|---|---|
-| 1 | TT Chuẩn | TT Chuẩn |
-| 2 | TT Sớm | TT Sớm |
-| 3 | Vay HTLS 70% → 18T | VAY 70% → 18T |
-| 4 | TT Vay LSCĐ | VAY 70% → Vay 70% - LSCD |
+| Thứ tự | VHGP · The Opus One | VHGP · Bộ thông thường | VHHVB |
+|---|---|---|---|
+| 1 | TT Chuẩn | TT Chuẩn | TT Chuẩn |
+| 2 | TT Giãn | TT Sớm | TT Sớm |
+| 3 | Vay 80%_15T | Vay HTLS 70% → 18T | VAY 70% → 18T |
+| 4 | Vay 80%_51T | TT Vay LSCĐ | VAY 70% → Vay 70% - LSCD |
+
+Với phân khu **The Opus One**, đặt các phiếu cùng thư mục với hình căn. Nếu có TT Giãn hoặc một trong hai phiếu vay 80%, bot chỉ chọn các phiếu ở cột The Opus One. Nếu cả ba đều vắng, bot dùng bộ thông thường của VHGP.
 
 Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hình Căn.jpg** hoặc **VK4-83.png**. Nếu thiếu phiếu, bot bỏ qua loại đó. Nếu không có phiếu nào phù hợp, bot chỉ gửi hình căn sau tin chữ. Link trực tiếp đến một ảnh được coi là hình căn. Nếu thiếu hoặc trùng hình căn, trùng một loại phiếu hoặc tải ảnh thất bại, bot dừng trước khi gửi chữ.
 

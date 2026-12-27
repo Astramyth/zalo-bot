@@ -103,7 +103,7 @@ class WebhookDialog(QWidget):
     def show_routes(self):
         self.routes.clear()
         for route in self.sources.routes():
-            self.routes.addItem(route)
+            self.routes.addItem(route.partition("\n")[0])
             self.routes.item(self.routes.count() - 1).setToolTip(route)
         self.routes.setVisible(bool(self.routes.count()))
         self.routes.setFixedHeight(25 * min(4, max(2, self.routes.count())) + 2)

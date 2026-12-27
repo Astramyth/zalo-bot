@@ -4,12 +4,14 @@ import json
 from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QHeaderView, QMessageBox, QTabBar, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QFrame, QHBoxLayout, QHeaderView, QMessageBox, QScrollArea, QTabBar, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
 from zalo_bot.daily_notice import TEST_GROUP
+from zalo_bot.integrations.data_sources import clean_text
 from zalo_bot.integrations.zalo_web import run_zalo
-from zalo_bot.sheet_webhook import source_tabs
+from zalo_bot.sheet_webhook import group_names, normalize_groups, source_tabs
 from zalo_bot.ui.dashboard import vn
 from zalo_bot.ui.design import MINT, MUTED, ComboBox, action, caption, icon
 from zalo_bot.ui.workbook_dialog import WorkbookDialog
@@ -75,26 +77,21 @@ class SourcePanel(QFrame):
         self.empty.setWordWrap(True)
         layout.addWidget(self.empty, 1)
 
-        self.group_label = caption("", "field")
-        self.group_label.setWordWrap(True)
-        layout.addWidget(self.group_label)
         row = QHBoxLayout()
-        self.group = ComboBox()
-        self.group.setEditable(True)
-        self.group.setInsertPolicy(ComboBox.InsertPolicy.NoInsert)
-        self.group.setCompleter(None)
-        self.group.lineEdit().setPlaceholderText("Nhập hoặc chọn tên nhóm Zalo")
-        self.group.setSizeAdjustPolicy(ComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.group.editTextChanged.connect(self.change_group)
-        self.group_label.setBuddy(self.group)
-        row.addWidget(self.group, 1)
-        self.check = action("Kiểm tra", self.check_group)
-        self.check.setToolTip("Tìm đúng nhóm trên Zalo Web, không gửi tin")
+        self.group_label = caption("Nhóm nhận", "field")
+        self.add_group = action("Thêm nhóm nhận", self.append_group, "link", "plus")
         self.save = action("Lưu nhóm", self.save_groups)
         self.save.setToolTip("Lưu nhóm của tất cả nguồn trên máy này")
-        row.addWidget(self.check)
+        row.addWidget(self.group_label, 1)
+        row.addWidget(self.add_group)
         row.addWidget(self.save)
         layout.addLayout(row)
+        self.group_rows = []
+        self.group_area = QScrollArea()
+        self.group_area.setStyleSheet("QScrollArea { background: white; }")
+        self.group_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.group_area.setWidgetResizable(True)
+        layout.addWidget(self.group_area)
         self.hint = caption("", "small")
         self.hint.setWordWrap(True)
         layout.addWidget(self.hint)
@@ -132,12 +129,11 @@ class SourcePanel(QFrame):
         try:
             settings = json.loads(self.groups_path.read_text(encoding="utf-8-sig"))
             groups = settings["groups"]
-            if (type(settings["separate"]) is not bool or not isinstance(groups, dict)
-                    or not all(isinstance(v, str) for v in groups.values())):
+            if type(settings["separate"]) is not bool or not isinstance(groups, dict):
                 raise ValueError
             self.separate = settings["separate"]
             if self.separate:
-                self.saved = {key: " ".join(name.split()) for key, name in groups.items()}
+                self.saved = {key: normalize_groups(value) for key, value in groups.items()}
         except (OSError, ValueError, KeyError, TypeError):
             self.separate = True
             self.webhook.logs.appendPlainText("Không đọc được webhook-groups.json. Nhập lại nhóm cho từng nguồn.")
@@ -171,20 +167,13 @@ class SourcePanel(QFrame):
     def select_source(self):
         key = self.current_file()
         self.empty.setVisible(not key)
-        for widget in (self.edit, self.tabs, self.sheets, self.group_label, self.group, self.save, self.check, self.hint):
+        for widget in (self.edit, self.tabs, self.sheets, self.group_label, self.group_area,
+                       self.add_group, self.save, self.hint):
             widget.setVisible(bool(key))
         if not key:
             return
-        title, names = self.source_info(key)
-        label = f"Nhóm Zalo nhận bài từ {title}"
-        self.group_label.setText(label.replace("&", "&&"))
-        self.group.setAccessibleName(label)
-        with QSignalBlocker(self.group):
-            self.group.clear()
-            options = dict.fromkeys([*self.saved.values(), *self.groups.values(), TEST_GROUP])
-            self.group.addItems([name for name in options if name.strip()])
-            self.group.setCurrentIndex(-1)
-            self.group.setEditText(self.groups[key])
+        _, names = self.source_info(key)
+        self.show_groups(group_names(self.groups[key]))
         for row in range(len(self.files[key]), self.sheets.rowCount()):
             self.sheets.cellWidget(row, 2).hide()
         self.sheets.setRowCount(len(self.files[key]))
@@ -220,8 +209,63 @@ class SourcePanel(QFrame):
             stamp = bot.contacts.get((key, gid)) if bot else None
             self.sheets.item(row, 1).setText(vn(stamp, "%d/%m %H:%M") if stamp else "Chưa nhận" if bot else "—")
 
-    def change_group(self, name):
-        self.groups[self.current_file()] = " ".join(name.split())
+    def show_groups(self, names):
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        self.group_rows = []
+        options = dict.fromkeys(name for value in (*self.saved.values(), *self.groups.values(), TEST_GROUP)
+                                for name in group_names(value) if name)
+        for index, name in enumerate(names):
+            row = QHBoxLayout()
+            field = ComboBox()
+            field.setEditable(True)
+            field.setInsertPolicy(ComboBox.InsertPolicy.NoInsert)
+            field.setCompleter(None)
+            field.lineEdit().setPlaceholderText("Nhập hoặc chọn tên nhóm Zalo")
+            field.lineEdit().setMaxLength(200)
+            field.setSizeAdjustPolicy(ComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            field.setAccessibleName(f"Nhóm Zalo {index + 1}")
+            field.addItems(list(options))
+            field.setCurrentIndex(-1)
+            field.setEditText(name)
+            field.setToolTip(name)
+            field.editTextChanged.connect(field.setToolTip)
+            field.editTextChanged.connect(self.change_group)
+            check = action("Kiểm tra", lambda _, f=field: self.check_group(clean_text(f.currentText())))
+            check.setAccessibleName(f"Kiểm tra nhóm {index + 1}")
+            check.setToolTip("Tìm đúng nhóm trên Zalo Web, không gửi tin")
+            remove = action("Xóa", lambda _, i=index: self.remove_group(i), "link")
+            remove.setAccessibleName(f"Xóa nhóm {index + 1}")
+            row.addWidget(field, 1)
+            row.addWidget(check)
+            row.addWidget(remove)
+            layout.addLayout(row)
+            self.group_rows.append((field, check, remove))
+        self.group, self.check, _ = self.group_rows[0]
+        self.group_label.setBuddy(self.group)
+        self.group_area.setWidget(widget)
+        widget.setAutoFillBackground(False)
+        self.group_area.setFixedHeight(min(2, len(names)) * 44)
+
+    def append_group(self):
+        self.show_groups([*group_names(self.groups[self.current_file()]), ""])
+        self.change_group()
+        field = self.group_rows[-1][0]
+        field.setFocus()
+        self.group_area.ensureWidgetVisible(field)
+
+    def remove_group(self, index):
+        names = list(group_names(self.groups[self.current_file()]))
+        names.pop(index)
+        self.show_groups(names or [""])
+        self.change_group()
+        self.group_rows[min(index, len(self.group_rows)-1)][0].setFocus()
+
+    def change_group(self):
+        names = [clean_text(field.currentText()) for field, _, _ in self.group_rows]
+        self.groups[self.current_file()] = names[0] if len(names) == 1 else names
         self.update_controls()
         self.show_hint()
         self.routes_changed.emit()
@@ -238,31 +282,32 @@ class SourcePanel(QFrame):
 
     def update_controls(self):
         editable = not self.webhook.bot
-        self.group.setEnabled(editable)
+        if self.group_rows:
+            self.group_area.widget().setEnabled(editable)
         self.edit.setEnabled(editable)
         self.add.setEnabled(editable)
-        self.check.setEnabled(editable and self.webhook.owner.future is None
-                              and bool(self.groups.get(self.current_file())))
+        self.add_group.setEnabled(editable and all(field.currentText().strip() for field, _, _ in self.group_rows))
+        for field, check, _ in self.group_rows:
+            check.setEnabled(self.webhook.owner.future is None and bool(field.currentText().strip()))
         self.save.setEnabled(editable and self.has_changes())
 
     def has_changes(self):
         return any(name != self.saved.get(key, "") for key, name in self.groups.items())
 
-    def check_group(self):
+    def check_group(self, group):
         key = self.current_file()
-        group = self.groups[key]
         self.hint.setText("Đang tìm nhóm trên Zalo Web…")
 
         def result(text):
             self.webhook.logs.appendPlainText(f"{self.source_info(key)[0]} · {text}")
-            if self.current_file() == key and self.groups.get(key) == group and not self.webhook.bot:
+            if self.current_file() == key and group in group_names(self.groups[key]) and not self.webhook.bot:
                 self.hint.setText(str(text))
 
         self.webhook.owner.start(f"Đang kiểm tra nhóm “{group}”…", lambda: run_zalo(group=group),
                                  result, lambda error: result(str(error).splitlines()[0] if str(error) else "Lỗi Zalo"))
 
     def persist_groups(self):
-        data = {"separate": True, "groups": self.groups}
+        data = {"separate": True, "groups": {key: normalize_groups(value) for key, value in self.groups.items()}}
         write_settings(self.groups_path, json.dumps(data, ensure_ascii=False, indent=2))
         self.separate = True
         self.saved = self.groups.copy()
@@ -271,14 +316,22 @@ class SourcePanel(QFrame):
     def save_groups(self):
         try:
             self.persist_groups()
-        except OSError as error:
+        except (OSError, ValueError) as error:
             QMessageBox.warning(self, "Không lưu được nhóm", str(error))
             return
         self.hint.setText("Đã lưu nhóm nhận cho các nguồn trên máy này.")
         self.webhook.logs.appendPlainText("Đã lưu nhóm nhận.\n" + "\n".join(self.routes()))
 
     def routes(self):
-        return [f"{self.source_info(key)[0]} → {group or 'Chưa chọn nhóm'}" for key, group in self.groups.items()]
+        routes = []
+        for key, group in self.groups.items():
+            names = group_names(group)
+            title = self.source_info(key)[0]
+            if len(names) == 1:
+                routes.append(f"{title} → {names[0] or 'Chưa chọn nhóm'}")
+            else:
+                routes.append(f"{title} → {len(names)} nhóm" + "".join(f"\n    • {name}" for name in names))
+        return routes
 
     def open_workbook(self, key=None):
         dialog = WorkbookDialog(self, key)

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QPushButton
 from zalo_bot.sheet_webhook import source_tabs
 from zalo_bot.ui.main_window import NoticeWindow
 from zalo_bot.ui.webhook_dialog import WebhookDialog
+from zalo_bot.web.bot import read_books
 
 
 BASE = "https://docs.google.com/spreadsheets/d/"
@@ -169,6 +170,38 @@ class WorkbookTests(unittest.TestCase):
             script = clipboard.return_value.setText.call_args.args[0]
             self.assertIn("const TAB_ID = '27';", script)
             self.assertIn('const OTHER_TABS = [["beta", "0"]];', script)
+
+    def test_multiple_groups_can_be_checked_removed_and_shared_with_web(self):
+        urls = BASE + "alpha/edit?gid=0\n" + BASE + "beta/edit?gid=0"
+        self.panel.source_path.write_text(urls, encoding="utf-8")
+        self.panel.set_urls(urls)
+        self.panel.group.setEditText("Nội bộ")
+        self.assertTrue(any("Thêm nhóm nhận" in b.text() for b in self.panel.findChildren(QPushButton)))
+        self.panel.add_group.click()
+        second, check, _ = self.panel.group_rows[1]
+        second.setEditText("nội   bộ")
+        with patch.object(QMessageBox, "warning") as warning:
+            self.panel.save.click()
+            warning.assert_called_once()
+        self.assertFalse(self.panel.groups_path.exists())
+        second.setEditText("  Đối tác F1 ")
+        with (patch.object(NoticeWindow, "start") as start,
+              patch("zalo_bot.ui.source_panel.run_zalo", return_value="Đã xác nhận") as lookup):
+            check.click()
+            _, work, done, _ = start.call_args.args
+            done(work())
+            lookup.assert_called_once_with(group="Đối tác F1")
+        self.panel.tabs.setCurrentIndex(1)
+        self.panel.group.setEditText("Khác")
+        self.panel.save.click()
+        self.assertEqual(read_books(self.root, self.root)["alpha"]["group"], ["Nội bộ", "Đối tác F1"])
+        restored = WebhookDialog(self.window).sources
+        self.assertEqual([r[0].currentText() for r in restored.group_rows], ["Nội bộ", "Đối tác F1"])
+        self.assertIn("Đối tác F1", restored.routes()[0])
+        restored.group_rows[0][2].click()
+        restored.save.click()
+        self.assertEqual(read_books(self.root, self.root)["alpha"]["group"], "Đối tác F1")
+        self.assertEqual(restored.groups["beta"], "Khác")
 
     def test_scan_failure_does_not_replace_existing_permissions(self):
         self.panel.set_urls(BASE + "alpha/edit?gid=27")

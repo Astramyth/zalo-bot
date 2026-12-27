@@ -26,7 +26,7 @@ Khi sắp xếp dữ liệu, chọn cả các cột đăng bài để nội dung
 
 Lệnh giữ nguyên dữ liệu, ô tích và lịch hẹn. Khi mở cột, người chỉ xem cũng thấy nội dung. [Cập nhật menu nếu chưa có nút](webhook.md#thêm-nút-ẩnhiện-cột-đăng-bài).
 
-> Khi bot ở chế độ **Gửi thật**, một lần tích ô là một lệnh đăng vào nhóm đã chọn trên máy bot. Không có bước hỏi lại trên Google Sheets. Hãy xác nhận tên nhóm với người quản lý trước khi đăng.
+> Khi bot ở chế độ **Gửi thật**, một lần tích ô sẽ đăng cùng bài và ảnh vào **tất cả nhóm nhận của giỏ**. Không có bước hỏi lại trên Google Sheets. Hãy xác nhận danh sách nhóm với người quản lý trước khi đăng.
 
 1. Mở tab đã được cấu hình, ví dụ **Độc quyền GH HVB**. Khi thử nghiệm, dùng bản sao và nhóm **TEST BOT**.
 2. Tìm mã căn ở **C**. Cùng dòng đó, đối chiếu phân khu, diện tích, giá bán chưa VAT, ảnh Drive và tình trạng giỏ. Với HVB, các cột tương ứng là **B, J/K, M, W, X**. Nếu chưa rõ căn còn bán hay không, hỏi người quản lý trước khi đăng.
@@ -89,6 +89,9 @@ Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hìn
 | Đang tiếp nhận… / Đang xử lý… / Đang gửi… | Chờ kết quả. Không tích lại hoặc sửa dòng. |
 | Thử OK · chưa tải ảnh, chưa gửi Zalo | Bot đã kiểm tra dữ liệu và soạn tin nháp. Người quản lý có thể xem nội dung trong **Kết nối**. |
 | Đã gửi chữ và 5 ảnh | Hoàn tất. Số ảnh gồm hình căn và các phiếu đã gửi. Đối chiếu tin và ảnh trong nhóm ở lần đầu sử dụng. |
+| Đã gửi chữ và 5 ảnh vào 2/2 nhóm | Cả hai nhóm đều đã nhận đủ bài. Số ảnh tính cho mỗi nhóm. |
+| Đã xác nhận 1/2 nhóm | Mở **Nhật ký → Chi tiết** trên bot để biết nhóm nào đã nhận. Kiểm tra nhóm còn lại trước khi đăng lại. |
+| Chưa gửi được nhóm nào | Xem lỗi từng nhóm trong **Nhật ký** rồi kiểm tra phiên đăng nhập, tên nhóm và bản nháp. |
 | Trùng phiếu / Không tải được phiếu | Kiểm tra đúng loại phiếu ghi trong thông báo. Chỉ giữ một bản hiện hành và kiểm tra quyền tải tệp. |
 | Mã căn trống hoặc trùng | Kiểm tra mã ở C có xuất hiện đúng một lần trong tab hay không. |
 | Căn đã bán hoặc đang book / Trạng thái giỏ không cho phép đăng | Dừng đăng và đối chiếu với người quản lý giỏ hàng. |
@@ -99,7 +102,9 @@ Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hìn
 | Chưa rõ kết quả / Chưa xác nhận đủ chữ và ảnh / Bot đã khởi động lại | Mở nhóm, tìm mã căn theo giờ ghi ở AH. Nếu chỉ thiếu ảnh, gửi bổ sung phần thiếu. |
 | AH trống, vẫn hiện giờ cũ hoặc báo lỗi kết nối | Báo người quản lý tên tab, mã căn, số dòng, giờ thao tác và thông báo lỗi. |
 
-**Tránh đăng trùng.** Bỏ tích không thu hồi được tin đã gửi. Tích lại tạo một yêu cầu mới, kể cả với cùng mã căn. Nếu AH bị treo, hãy kiểm tra nhóm trước. Nếu sau 6 phút vẫn chưa có kết quả, nhờ người quản lý kiểm tra lịch sử thực thi trước khi thử lại.
+**Tránh đăng trùng.** Bỏ tích không thu hồi được tin đã gửi. Nếu AH bị treo, kiểm tra Nhật ký và từng nhóm trước. Nếu sau 6 phút vẫn chưa có kết quả, nhờ người quản lý kiểm tra lịch sử thực thi.
+
+**Thử lại sau khi chỉ một số nhóm nhận bài.** Khi đăng ngay lại đúng dòng trên cùng tab với dữ liệu và danh sách nhóm giữ nguyên, bot bỏ qua những nhóm đã xác nhận đủ chữ và ảnh ở lượt gửi dở gần nhất. Nhóm báo **Chưa xác nhận** có thể đã nhận tin hoặc một phần ảnh. Hãy đối chiếu trên Zalo và bổ sung thủ công nếu cần, vì đăng lại sẽ gửi cả chữ và ảnh tới nhóm đó. Khi thay đổi dữ liệu, đổi danh sách nhóm, tạo lịch mới hoặc đăng lại sau khi đã thành công, bot gửi tới toàn bộ danh sách.
 
 ### Theo dõi trên máy Windows
 
@@ -116,7 +121,7 @@ Nếu đây là lần cài đầu tiên, xem [thiết lập Google Sheets và Cl
 
 1. Mở `ThongBaoZalo-Webhook.exe` hoặc `Mo GUI.bat` theo cách vẫn dùng trên máy đó. Chỉ chạy một bản. Chọn **Kiểm tra phiên**. Nếu cần, chọn **Đăng nhập QR**, dùng điện thoại quét mã trên Chrome rồi kiểm tra tên tài khoản.
 2. Mở **Kết nối**. Chọn từng giỏ để đối chiếu các sheet được phép đăng. Bấm **Mở** trên từng dòng nếu cần xem bảng tính. Để [thêm giỏ hàng](webhook.md#thêm-giỏ-hàng-và-chọn-sheet), dán một link Google Sheets, tích chọn sheet rồi bấm **Lưu giỏ hàng**. Với giỏ có sẵn, bấm **Chọn sheet** để sửa.
-3. Với mỗi nguồn, nhập đúng tên nhóm Zalo hoặc chọn tên đã lưu. Bấm **Kiểm tra** để tìm nhóm mà không gửi tin. Xử lý tên trùng nếu có. Bấm **Lưu nhóm** rồi đối chiếu từng dòng ở phần **Webhook**. [Xem chi tiết cách đổi nhóm](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ).
+3. Với mỗi giỏ, nhập đúng tên nhóm Zalo hoặc chọn tên đã lưu. Bấm **Thêm nhóm nhận** nếu cần gửi thêm nhóm khác. Bấm **Kiểm tra** cạnh từng tên để tìm nhóm mà không gửi tin. Xử lý tên trùng nếu có. Bấm **Lưu nhóm** rồi đối chiếu ở phần **Webhook**. [Xem chi tiết cách đổi nhóm](webhook.md#chọn-nhóm-riêng-cho-từng-giỏ).
 4. Bỏ chọn **Dùng Cloudflare Quick Tunnel** khi dùng tên miền cố định và kiểm tra dịch vụ Cloudflare trên máy. Chọn chế độ theo bảng dưới rồi bấm **Bật webhook**. Khi gửi thật, đọc kỹ từng cặp nguồn và nhóm trong hộp xác nhận.
 5. Chạy `testWebhook` trong Apps Script để kiểm tra kết nối và chế độ. Hàm này không gửi bài. Khi đúng tên tab và chế độ, thông báo cho người đăng biết nhóm đang nhận bài.
 

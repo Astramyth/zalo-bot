@@ -6,7 +6,7 @@
 
 Máy chạy bot nhận yêu cầu qua Cloudflare Tunnel. Trang **Lịch đăng bài** trên máy cho phép xem, đổi giờ và hủy lịch. Giỏ cần lưu nội dung đăng riêng có thể dùng [bảng bên dành cho Editor](docs/bang-ben.md).
 
-Vào [**Kết nối → Thêm giỏ hàng**](docs/webhook.md#thêm-giỏ-hàng-và-chọn-sheet), dán một liên kết Google Sheets cho mỗi giỏ. Bot quét danh sách sheet để bạn tích chọn các sheet được phép đăng. Mỗi giỏ dùng một nhóm Zalo cho cả bài đăng ngay và bài hẹn giờ.
+Vào [**Kết nối → Thêm giỏ hàng**](docs/webhook.md#thêm-giỏ-hàng-và-chọn-sheet), dán một liên kết Google Sheets cho mỗi giỏ. Tích chọn các sheet được phép đăng. Mỗi giỏ có thể gửi cùng bài và ảnh vào một hoặc nhiều nhóm Zalo, cả khi đăng ngay lẫn hẹn giờ. Trên web, chọn **Chỉnh sửa → Thêm nhóm nhận** để thêm nhóm vào giỏ có sẵn.
 
 Mở **Tổng quan** để xem biểu đồ, số lượt gửi thật, lỗi và tình trạng kết nối. Bấm vào số liệu để mở danh sách tương ứng. [Hướng dẫn đọc nhật ký và kiểm tra kết nối](docs/huong-dan-su-dung.md#theo-dõi-trên-máy-windows).
 
@@ -19,7 +19,7 @@ Mở **Tổng quan** để xem biểu đồ, số lượt gửi thật, lỗi v�
 | Kết nối Google Sheets, dùng tên miền cố định, đổi khóa | [Cài đặt webhook và Cloudflare](docs/webhook.md) |
 | Thử trước khi sử dụng với nhóm chính thức | [Quy trình kiểm thử](docs/kiem-thu.md) |
 
-> Lần đầu cài đặt, dùng bản sao của bảng tính và để **Gửi thật** tắt. Khi bật gửi thật trên cả bot và Apps Script, mỗi lần tích hợp lệ sẽ đăng thẳng vào nhóm đã chọn.
+> Lần đầu cài đặt, dùng bản sao của bảng tính và để **Gửi thật** tắt. Khi bật gửi thật trên cả bot và Apps Script, một lần tích hợp lệ sẽ đăng vào tất cả nhóm của giỏ.
 
 ## Cài đặt và chạy từ mã nguồn
 

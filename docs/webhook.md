@@ -2,7 +2,7 @@
 
 [Trang chủ](../README.md) · [Hướng dẫn sử dụng](huong-dan-su-dung.md) · [Kiểm thử](kiem-thu.md)
 
-Một máy có thể nhận bài từ nhiều giỏ qua cùng một webhook. Mỗi file Google Sheets là một giỏ. Các tab đã chọn trong cùng file gửi vào cùng nhóm Zalo. Bot xử lý lần lượt từng bài. Trong lúc xử lý một lần đăng, Apps Script kiểm tra trạng thái của mã yêu cầu đó khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Cột AH giữ kết quả kể cả khi chuyển trang.
+Một máy có thể nhận bài từ nhiều giỏ qua cùng một webhook. Mỗi file Google Sheets là một giỏ. Các tab đã chọn trong cùng file dùng chung danh sách nhóm Zalo. Bot soạn bài và tải ảnh một lần rồi gửi lần lượt tới từng nhóm. Apps Script kiểm tra trạng thái khoảng 2,5 giây một lần, tối đa khoảng 4 phút. Nếu gửi nhiều nhóm lâu hơn thời gian này, xem **Nhật ký** trên bot trước khi đăng lại.
 
 **Giỏ dùng chung một link với người xem** có thể [chuyển sang bảng bên dành cho Editor](bang-ben.md). Khi đó kết quả nằm trong bảng bên. Các bước cài cột AB–AI, trigger chỉnh sửa và popup dưới đây chỉ dành cho giỏ dùng cột.
 
@@ -29,7 +29,7 @@ Trong **Kết nối** (**Ctrl+4**), chọn tên nguồn để xem các sheet đ�
 Bot đọc được danh sách cũ trong `webhook-tabs.txt` và tự gộp các tab theo ID tệp. Mỗi khi lưu giỏ, bot tự ghi các cặp ID tệp và gid được phép đăng vào tệp này. Tên giỏ và tên sheet lưu riêng trong `webhook-sheet-names.json` trên máy. Nếu đổi tên sheet trên Google, mở **Chọn sheet** rồi lưu lại để cập nhật tên hiển thị.
 
 1. Trước khi đổi nhóm, chờ các lịch cũ của nguồn gửi xong hoặc hủy lịch và đợi đồng bộ. Lịch đang chờ giữ nguyên nhóm cũ. Hộp xác nhận gửi thật sẽ cảnh báo nếu có lịch không khớp với cấu hình mới.
-2. Dừng webhook. Với mỗi nguồn, nhập đúng tên nhóm hoặc chọn trong danh sách gợi ý. Bấm **Kiểm tra** để tìm nhóm bằng phiên Zalo trên máy. Thao tác này không gửi tin. Hai nguồn có thể dùng cùng tên nhóm nếu bạn chọn như vậy.
+2. Dừng webhook. Với mỗi nguồn, nhập đúng tên nhóm hoặc chọn trong danh sách gợi ý. Bấm **Thêm nhóm nhận** để thêm từng nhóm khác. Bấm **Kiểm tra** bên cạnh mỗi tên để tìm nhóm mà không gửi tin. Dùng **Xóa** để gỡ nhóm khỏi giỏ. Hai giỏ có thể dùng chung một nhóm. Trong cùng một giỏ, mỗi tên chỉ được xuất hiện một lần.
 3. Bấm **Lưu nhóm** để lưu các lựa chọn trong `webhook-groups.json` trên máy. Đổi thứ tự liên kết vẫn giữ nhóm theo ID tệp. Bản cũ dùng nhóm chung cần chọn lại cho từng nguồn lần đầu. Khi bật webhook từ giao diện, bot cũng lưu các nhóm.
 4. Đối chiếu các nhóm trong phần **Webhook**. Giữ **Gửi thật vào nhóm Zalo** tắt để chạy thử. Khi bật gửi thật, đọc lại các cặp nguồn và nhóm trước khi xác nhận. Nếu chỉ đổi nhóm thì không cần cài lại Apps Script hoặc trigger.
 
@@ -41,7 +41,7 @@ Với bảng đang dùng AB–AD để đăng bài, chờ hết lịch và lện
 
 AI dùng văn bản dạng `dd/MM/yyyy HH:mm` theo UTC+7. Bot lưu giờ, mã căn, tab, nhóm và chế độ vào `webhook.sqlite3`. Khi có lịch, Apps Script hỏi máy bot mỗi phút. Các nút đổi giờ và hủy trên máy được đồng bộ trong lượt kiểm tra tiếp theo. Bot không tự gửi bù nếu khởi động sau giờ hẹn hoặc chưa nhận được lượt kiểm tra trong 2 phút từ giờ hẹn. Các lịch cùng đợt đã được tiếp nhận đúng giờ tiếp tục xếp hàng. Giữ nguyên ghi chú ở AH để đối chiếu lịch khi sắp xếp bảng.
 
-Nếu đổi nhóm nhận hoặc chế độ, các lịch cũ không được chuyển sang nhóm hoặc chế độ mới. Hủy các lịch đang chờ trước khi đổi. Khi gỡ tích hợp, xóa cả trigger theo giờ và các trigger chỉnh sửa.
+Lịch chỉ chạy khi nguồn, danh sách nhóm theo đúng thứ tự và chế độ vẫn khớp lúc đặt. Nếu thêm, bớt hoặc đổi thứ tự nhóm, hãy hủy và đợi đồng bộ lịch cũ trước khi đổi, rồi đặt lại lịch cần gửi. Khi gỡ tích hợp, xóa cả trigger theo giờ và các trigger chỉnh sửa.
 
 ### Cài menu chọn ngày giờ trên Google Sheets
 

@@ -14,6 +14,6 @@ Trên web, nhiều người quản lý dùng tài khoản riêng để vận hà
 
 ## Phạm vi vận hành
 
-Mỗi giỏ hàng tương ứng một tệp Google Sheets, ví dụ Hải Vân Bay hoặc VHGP. Người quản lý dán một liên kết cho mỗi giỏ và chọn các sheet được phép đăng từ danh sách bot quét được. Mỗi tệp có một nhóm nhận, dùng chung cho các sheet đã chọn. Danh sách cấp quyền dựa trên ID tệp và gid. Người quản lý cần kiểm tra được nhóm trước khi bật gửi thật.
+Mỗi giỏ hàng tương ứng một tệp Google Sheets, ví dụ Hải Vân Bay hoặc VHGP. Người quản lý dán một liên kết cho mỗi giỏ và chọn các sheet được phép đăng từ danh sách bot quét được. Các sheet đã chọn dùng chung danh sách nhóm nhận của giỏ. Mỗi nhóm nhận cùng nội dung và ảnh. Danh sách cấp quyền dựa trên ID tệp và gid. Người quản lý có thể kiểm tra từng nhóm trước khi bật gửi thật và xem kết quả từng nhóm trong Nhật ký.
 
 Ứng dụng dùng tiếng Việt, nền trắng, bố cục đơn giản. Quy trình đăng và hẹn giờ nằm trong [hướng dẫn sử dụng](docs/huong-dan-su-dung.md).

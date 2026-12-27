@@ -1,10 +1,10 @@
-"""Exercise the real paste and draft validation code in an offline, empty Chrome profile."""
+"""Exercise Zalo group selection and editing in an offline, empty Chrome profile."""
 import unittest
 
-from playwright.sync_api import Error, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 from zalo_bot.daily_notice import NoticeTemplate
-from zalo_bot.integrations.zalo_web import compose_notice
+from zalo_bot.integrations.zalo_web import compose_notice, select_group
 from zalo_bot.post_fields import TextRun
 
 
@@ -22,6 +22,17 @@ class ZaloEditorTests(unittest.TestCase):
         self.page.set_default_timeout(1200)
         self.template = NoticeTemplate(((TextRun("🏢 Mã ", True), TextRun("A1", True, "#db342e")), (),
                                         (TextRun("Giá "), TextRun("123", False, "#15a85f"))))
+
+    def test_group_and_community_member_labels(self):
+        for label in ("19 thành viên", "Cộng đồng•<span>260</span><span>thành viên</span>"):
+            with self.subTest(label=label):
+                self.page.set_content(f"""
+                    <input id="contact-search-input">
+                    <div id="group-item-1" class="conv-item" onclick="document.querySelector('header').hidden=false">
+                      <div class="conv-item-title__name"><span>TEST F1</span></div>
+                    </div>
+                    <header hidden><div>TEST&nbsp;F1</div><div>{label}</div></header>""")
+                select_group(self.page, "TEST F1", expect)
 
     def load_editor(self, classes, body):
         self.page.set_content("""

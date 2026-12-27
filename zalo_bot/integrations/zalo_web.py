@@ -41,8 +41,9 @@ def select_group(page, group, expect):
     rows.click()
 
     # shortcut: verify the title and member label in Zalo Web's header until there's a supported chat API for this sender.
+    # Community headers join adjacent spans into text like "260thành viên".
     header = page.locator("header:visible, [id*='header' i]:visible, [class*='header' i]:visible").filter(
-        has_text=re.compile(r"\b(?:thành viên|members?)\b", re.IGNORECASE)
+        has_text=re.compile(r"(?:\b|\d)(?:thành viên|members?)\b", re.IGNORECASE)
     )
     title = header.get_by_text(group, exact=True)
     try:

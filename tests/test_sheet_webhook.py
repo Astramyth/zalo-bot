@@ -12,6 +12,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, ProxyHandler, build_opener
 from uuid import uuid4
 
+from zalo_bot.activity import snapshot
+from zalo_bot.integrations.zalo_web import ZaloGroupError
 from zalo_bot.paths import SCRIPT_PATH
 from zalo_bot.schedules import change_schedule, list_schedules, local_time
 from zalo_bot.sheet_webhook import PATH, Webhook, report_from_row, secret_key
@@ -185,9 +187,140 @@ class WebhookTests(unittest.TestCase):
         self.sender.assert_not_called()
 
     def test_group_per_file_is_required_for_live(self):
-        for groups in ({"example": "A"}, {"example": "A", "other": "  "}):
+        for groups in ({"example": "A"}, {"example": "A", "other": "  "},
+                       {"example": "A", "other": []}, {"example": ["A", " "], "other": "B"},
+                       {"example": ["A B", "  a   B "], "other": "B"}):
             with self.assertRaises(ValueError):
                 Webhook(self.root, TWO_FILES, groups, True, self.executor, self.logs.append)
+
+    def test_one_post_sends_the_same_content_to_each_group_once(self):
+        names = ["Nội bộ", "Đối tác, F1", "Nhóm khác"]
+        self.start_hook(TWO_FILES, {"example": names, "other": "Đối tác, F1"}, True)
+        self.assertEqual(self.hook.destination, "3 nhóm Zalo")
+        self.assertEqual(self.request(group="Không được phép")[0], 202)
+        self.wait_for("READY")
+        self.assertEqual(self.request(requestId=str(uuid4()), spreadsheetId="other")[0], 409)
+        self.assertEqual(self.request("CONFIRM", row=dict(ROW, price="999"))[0], 409)
+        self.sender.assert_not_called()
+        self.request("CONFIRM")
+        self.wait_for("SENT")
+        for action in ("POST_UNIT", "CONFIRM", "STATUS"):
+            result = self.request(action)[1]
+            self.assertIn("3/3 nhóm", result["detail"])
+            self.assertNotIn("Nội bộ", result["detail"])
+        self.photos.assert_called_once()
+        calls = [call.kwargs for call in self.sender.call_args_list]
+        self.assertEqual([c["group"] for c in calls], names)
+        for call in calls:
+            self.assertEqual(call["template"].text, calls[0]["template"].text)
+            self.assertEqual(call["photos"], ("sample.jpg",))
+
+    def test_partial_post_keeps_group_results_private_and_does_not_replay(self):
+        self.start_hook(URL, {"example": ["Nội bộ", "Đối tác", "Miền Nam"]}, True)
+        self.sender.side_effect = [ZaloGroupError("private"), None, RuntimeError("private")]
+        self.request()
+        self.wait_for("READY")
+        self.request("CONFIRM")
+        self.wait_for("REVIEW")
+        for action in ("POST_UNIT", "CONFIRM", "STATUS"):
+            result = self.request(action)[1]
+            self.assertIn("1/3 nhóm", result["detail"])
+            for private in ("Nội bộ", "Đối tác", "Miền Nam", "private"):
+                self.assertNotIn(private, result["detail"])
+        entry, = snapshot(self.hook.database, int(time.time()), 3600, 24).recent
+        self.assertIn("Nội bộ · Chưa gửi", entry.detail)
+        self.assertIn("Đối tác · Đã gửi", entry.detail)
+        self.assertIn("Miền Nam · Chưa xác nhận", entry.detail)
+        self.assertEqual(self.sender.call_count, 3)
+
+    def test_repeat_after_partial_failure_skips_confirmed_groups_even_after_restart(self):
+        groups = {"example": ["Nội bộ", "Đối tác"]}
+        self.start_hook(URL, groups, True)
+        self.sender.side_effect = [None, ZaloGroupError(), ZaloGroupError(), None, None, None]
+        for attempt, state in enumerate(("REVIEW", "REVIEW", "SENT", "SENT")):
+            if attempt == 1:
+                self.start_hook(URL, groups, True)
+            self.job = str(uuid4())
+            self.assertEqual(self.request()[0], 202)
+            self.wait_for("READY")
+            self.request("CONFIRM")
+            self.wait_for(state)
+            if attempt == 1:
+                self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list],
+                                 ["Nội bộ", "Đối tác", "Đối tác"])
+        self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list],
+                         ["Nội bộ", "Đối tác", "Đối tác", "Đối tác", "Nội bộ", "Đối tác"])
+
+    def test_a_changed_row_is_a_new_post_after_partial_failure(self):
+        self.start_hook(URL, {"example": ["Nội bộ", "Đối tác"]}, True)
+        self.sender.side_effect = [None, ZaloGroupError(), None, None]
+        for row, state in [(ROW, "REVIEW"), (dict(ROW, price="9876543210"), "SENT")]:
+            self.job = str(uuid4())
+            self.request(row=row)
+            self.wait_for("READY")
+            self.request("CONFIRM", row=row)
+            self.wait_for(state)
+        self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list],
+                         ["Nội bộ", "Đối tác", "Nội bộ", "Đối tác"])
+
+    def test_all_groups_fail_before_sending(self):
+        self.start_hook(URL, {"example": ["Nội bộ", "Đối tác"]}, True)
+        self.sender.side_effect = ZaloGroupError("private")
+        self.request()
+        self.wait_for("READY")
+        self.request("CONFIRM")
+        self.wait_for("ERROR")
+        self.assertIn("0/2 nhóm", self.request("STATUS")[1]["detail"])
+        self.assertEqual(self.sender.call_count, 2)
+
+    def test_shutdown_does_not_start_another_group(self):
+        self.start_hook(URL, {"example": ["Nội bộ", "Đối tác"]}, True)
+        self.sender.side_effect = lambda **kwargs: setattr(self.hook, "accepting", False)
+        self.request()
+        self.wait_for("READY")
+        self.request("CONFIRM")
+        self.executor.submit(lambda: None).result(3)
+        entry, = snapshot(self.hook.database, int(time.time()), 3600, 24).recent
+        self.assertEqual(entry.state, "REVIEW")
+        self.assertIn("Đối tác · Chưa gửi", entry.detail)
+        self.sender.assert_called_once()
+
+    def test_schedule_keeps_original_group_list_and_dispatches_once(self):
+        groups = {"example": ["Nội bộ", "Đối tác"]}
+        self.start_hook(URL, groups, True)
+        self.sender.side_effect = [None, ZaloGroupError(), None, None]
+        self.request()
+        self.wait_for("READY")
+        self.request("CONFIRM")
+        self.wait_for("REVIEW")
+        self.job = str(uuid4())
+        due = int(time.time()//60 + 3) * 60
+        plan = dict(unit=ROW["unit"], due=due, tab="GHC", index=5)
+        self.assertEqual(self.request("PLAN", row=plan)[1]["state"], "PLANNED")
+        self.start_hook(URL, {"example": "Nội bộ"}, True)
+        with patch("time.time", return_value=due+1):
+            self.assertEqual(self.request("POLL")[1]["plans"], [])
+            self.assertEqual(self.request(planDue=due)[0], 409)
+        self.start_hook(URL, groups, True)
+        with patch("time.time", return_value=due+2):
+            item, = self.request("POLL")[1]["plans"]
+            self.assertNotIn("target", item)
+            self.assertEqual(self.request(planDue=due)[0], 202)
+            self.wait_for("READY")
+            self.request("CONFIRM")
+            self.wait_for("SENT")
+        self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list],
+                         ["Nội bộ", "Đối tác", "Nội bộ", "Đối tác"])
+        self.assertEqual(list_schedules(self.hook.database)[0]["status"], "SENT")
+
+    def test_multi_group_preview_does_not_download_or_post(self):
+        self.start_hook(URL, {"example": ["Nội bộ", "Đối tác"]}, False)
+        self.request()
+        self.wait_for("TESTED")
+        self.assertIn("Nội bộ", self.logs[0])
+        self.assertIn("Đối tác", self.logs[0])
+        self.photos.assert_not_called()
+        self.sender.assert_not_called()
 
     def test_same_unit_in_two_groups_keeps_queued_destinations(self):
         self.start_hook(TWO_FILES, {"example": " A ", "other": "B"}, True)
@@ -233,7 +366,6 @@ class WebhookTests(unittest.TestCase):
         self.sender.assert_not_called()
 
     def test_rejected_row_visible_once_without_sending(self):
-        from zalo_bot.activity import snapshot
         self.hook.live = True
         for _ in range(2):
             self.assertEqual(self.request(row=dict(ROW, blocked="yes"))[1]["state"], "ERROR")
@@ -255,8 +387,6 @@ class WebhookTests(unittest.TestCase):
         self.assertIn("99,2 m² thông thủy", report.message)
 
     def test_vhhvb_webhook_includes_main_before_slips_in_photo_count(self):
-        from zalo_bot.activity import snapshot
-
         self.hook.live = True
         self.photos.return_value = ("VK4-83.png", "standard.jpg", "early.jpg", "18T.jpg", "fixed.jpg")
         row = dict(ROW, loans="yes")
@@ -339,7 +469,7 @@ class WebhookTests(unittest.TestCase):
         self.assertEqual(self.sender.call_args.kwargs["group"], "Test only")
 
     def test_failures_before_send_report_the_stage_without_exposing_the_group(self):
-        from zalo_bot.integrations.zalo_web import ZaloComposeError, ZaloGroupError, ZaloLoginRequired
+        from zalo_bot.integrations.zalo_web import ZaloComposeError, ZaloLoginRequired
         self.hook.live = True
         for error, stage in [(ZaloGroupError("Private group name"), "nhóm"),
                              (ZaloLoginRequired("Private account"), "đăng nhập"),

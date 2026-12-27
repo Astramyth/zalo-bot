@@ -82,6 +82,26 @@ def source_tabs(urls):
     return tabs
 
 
+def group_names(value):
+    return [value] if isinstance(value, str) else value
+
+
+def normalize_groups(value):
+    names = group_names(value)
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+        raise ValueError("Danh sách nhóm Zalo không hợp lệ.")
+    names = [clean_text(name) for name in names]
+    if any(len(name) > 200 for name in names):
+        raise ValueError("Tên nhóm Zalo không được quá 200 ký tự.")
+    if len(names) <= 1:
+        return names[0] if names else ""
+    if not all(names):
+        raise ValueError("Nhập tên hoặc xóa dòng nhóm còn trống.")
+    if len(set(map(str.casefold, names))) != len(names):
+        raise ValueError("Các nhóm nhận trong cùng một giỏ không được trùng tên.")
+    return names
+
+
 def report_from_row(row):
     if not isinstance(row, dict) or any(not isinstance(v, str) or len(v) > 1000
                                        for k, v in row.items() if k != "styles"):
@@ -121,15 +141,16 @@ def report_from_row(row):
 
 
 class Webhook:
-    def __init__(self, directory, url, group: str | dict[str, str], live, executor, log, all_photos=False):
+    def __init__(self, directory, url, group: str | dict[str, str | list[str]], live, executor, log, all_photos=False):
         self.sources = source_tabs(url)
         self.groups = {}
         for file_id, _ in self.sources:
-            name = group if isinstance(group, str) else group.get(file_id, "")
-            self.groups[file_id] = " ".join(name.split())
+            value = group if isinstance(group, str) else group.get(file_id, "")
+            # Normalized names contain no newlines. Single-group rows keep their original SQLite target.
+            self.groups[file_id] = "\n".join(group_names(normalize_groups(value)))
         if live and not all(self.groups.values()):
             raise ValueError("Nhập đủ nhóm nhận cho từng giỏ trước khi bật gửi thật.")
-        names = set(self.groups.values())
+        names = {name for target in self.groups.values() for name in target.splitlines()}
         self.destination = next(iter(names)) if len(names) == 1 else f"{len(names)} nhóm Zalo"
         self.live, self.all_photos = live, all_photos
         self.executor, self.log = executor, log
@@ -158,8 +179,11 @@ class Webhook:
                 db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                     id TEXT PRIMARY KEY, fingerprint TEXT, source TEXT, unit TEXT, target TEXT,
                     live INTEGER, state TEXT, detail TEXT, created INTEGER)""")
+                db.execute("""CREATE TABLE IF NOT EXISTS group_receipts (
+                    job_id TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(job_id, target))""")
                 init_schedules(db)
                 db.execute("""UPDATE jobs SET state='REVIEW', detail='Bot đã khởi động lại. Kiểm tra nhóm.'
+                              || CASE WHEN state='SENDING' THEN char(10) || detail ELSE '' END
                               WHERE state IN ('QUEUED','READY','SENDING')""")
             config = uvicorn.Config(self.app, log_config=None, access_log=False, proxy_headers=False,
                                     loop="asyncio", http="h11", ws="none", lifespan="off",
@@ -244,10 +268,8 @@ class Webhook:
             if existing:
                 if existing["source"] != "/".join(source):
                     raise HTTPException(409)
-                # Keep the timing breakdown in the local ledger, off the Sheet.
-                detail = existing["detail"]
-                if existing["state"] == "SENT":
-                    detail = detail.partition("\n")[0]
+                # Only the summary is public. Group names and timings stay in the local ledger.
+                detail = existing["detail"].partition("\n")[0]
                 result = {"state": existing["state"], "detail": detail}
                 if action == "STATUS":
                     return result
@@ -274,9 +296,19 @@ class Webhook:
                     rejected(db, request_id, row, group, self.live, str(error))
                     db.commit()
                 return {"state": "ERROR", "detail": str(error)}
-            if db.execute("SELECT 1 FROM jobs WHERE unit=? AND target=? AND state IN ('QUEUED','READY','SENDING')",
-                          (report.unit, group)).fetchone():
+            pending = db.execute("SELECT target FROM jobs WHERE unit=? AND state IN ('QUEUED','READY','SENDING')",
+                                 (report.unit,))
+            names = set(group.casefold().split("\n"))
+            if any(names.intersection(target.casefold().split("\n")) for target, in pending):
                 raise HTTPException(409)
+            # A fresh tick gets a new ID. Resume only the last identical partial post, never a new appointment.
+            if self.live and len(names) > 1 and data.get("planDue") is None:
+                previous = db.execute("""SELECT id, fingerprint, state FROM jobs
+                    WHERE source=? AND unit=? AND live=1 AND state IN ('SENT','REVIEW')
+                    ORDER BY rowid DESC LIMIT 1""", ("/".join(source), report.unit)).fetchone()
+                if previous and previous["state"] == "REVIEW" and previous["fingerprint"] == fingerprint:
+                    db.execute("INSERT INTO group_receipts SELECT ?,target FROM group_receipts WHERE job_id=?",
+                               (request_id, previous["id"]))
             db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?)",
                        (request_id, fingerprint, "/".join(source), report.unit, group,
                         self.live, "QUEUED", "Đang chờ", int(time.time())))
@@ -288,6 +320,7 @@ class Webhook:
                 self.executor.submit(self.process, request_id, report, group, time.monotonic())
             except RuntimeError:
                 self.pending.pop(request_id, None)
+                db.execute("DELETE FROM group_receipts WHERE job_id=?", (request_id,))
                 db.execute("DELETE FROM jobs WHERE id=?", (request_id,))
                 db.execute("UPDATE schedules SET state='ERROR',detail='Không tạo được lệnh gửi.' WHERE id=?",
                            (request_id,))
@@ -297,6 +330,55 @@ class Webhook:
     def update(self, request_id, state, detail):
         with closing(self.connect()) as db:
             db.execute("UPDATE jobs SET state=?, detail=? WHERE id=?", (state, detail, request_id))
+
+    def send_group(self, group, unit, template, photos):
+        try:
+            run_zalo(group=group, template=template, photos=photos, unit_code=unit)
+        except ZaloLoginRequired:
+            return "ERROR", "Chưa gửi. Kiểm tra phiên đăng nhập Zalo."
+        except ZaloGroupError:
+            return "ERROR", "Chưa gửi. Không xác nhận được nhóm nhận trên Zalo."
+        except ZaloComposeError as error:
+            return "ERROR", f"Chưa gửi. {error}"
+        except Exception as error:
+            self.log(f"{unit} · {group} · {str(error).splitlines()[0][:180] if str(error) else type(error).__name__}")
+            return "REVIEW", "Chưa xác nhận đủ chữ và ảnh. Kiểm tra nhóm trước khi thử lại."
+        return "SENT", f"Đã gửi chữ và {len(photos)} ảnh"
+
+    def send_groups(self, request_id, target, unit, template, photos):
+        if "\n" not in target:
+            self.update(request_id, "SENDING", "Đang gửi")
+            return self.send_group(target, unit, template, photos)
+
+        names = target.split("\n")
+        details = []
+        with closing(self.connect()) as db:
+            sent = {name for name, in db.execute("SELECT target FROM group_receipts WHERE job_id=?", (request_id,))}
+            uncertain = False
+            for name in names:
+                if name in sent:
+                    message = "Đã gửi ở lượt trước, không gửi lại."
+                elif not self.accepting:
+                    message = "Chưa gửi. Bot đang dừng."
+                else:
+                    progress = "\n".join(["Đang gửi", *details, f"{name} · Chưa xác nhận"])
+                    self.update(request_id, "SENDING", progress)
+                    status, message = self.send_group(name, unit, template, photos)
+                    if status == "SENT":
+                        db.execute("INSERT INTO group_receipts VALUES (?,?)", (request_id, name))
+                        sent.add(name)
+                    elif status == "REVIEW":
+                        uncertain = True
+                details.append(f"{name} · {message}")
+
+        count = f"{len(sent)}/{len(names)} nhóm"
+        if len(sent) == len(names):
+            state, summary = "SENT", f"Đã gửi chữ và {len(photos)} ảnh vào {count}"
+        elif sent or uncertain:
+            state, summary = "REVIEW", f"Đã xác nhận {count}. Xem Nhật ký trước khi đăng lại."
+        else:
+            state, summary = "ERROR", f"Chưa gửi được nhóm nào ({count}). Xem Nhật ký."
+        return state, "\n".join([summary, *details])
 
     def process(self, request_id, report, group, started):
         state, detail = "ERROR", "Không xử lý được yêu cầu."
@@ -322,21 +404,13 @@ class Webhook:
                 if not confirmed or not self.accepting or sending - started > 150:
                     detail = "Chưa xác nhận lại dữ liệu. Không gửi."
                     return
-                self.update(request_id, "SENDING", "Đang gửi")
                 state, detail = "REVIEW", "Chưa xác nhận đủ chữ và ảnh. Kiểm tra nhóm trước khi thử lại."
-                run_zalo(group=group, template=template, photos=photos, unit_code=report.unit)
-                sent = time.monotonic()
-                state = "SENT"
-                detail = (f"Đã gửi chữ và {len(photos)} ảnh\n"
-                          f"Tổng {sent - started:.1f}s · Chờ lượt {downloading - started:.1f}s"
-                          f" · Drive {ready - downloading:.1f}s · Chờ Sheet {sending - ready:.1f}s"
-                          f" · Zalo {sent - sending:.1f}s")
-        except ZaloLoginRequired:
-            state, detail = "ERROR", "Chưa gửi. Kiểm tra phiên đăng nhập Zalo."
-        except ZaloGroupError:
-            state, detail = "ERROR", "Chưa gửi. Không xác nhận được nhóm nhận trên Zalo."
-        except ZaloComposeError as error:
-            state, detail = "ERROR", f"Chưa gửi. {error}"
+                state, detail = self.send_groups(request_id, group, report.unit, template, photos)
+                if state == "SENT":
+                    sent = time.monotonic()
+                    detail += (f"\nTổng {sent - started:.1f}s · Chờ lượt {downloading - started:.1f}s"
+                               f" · Drive {ready - downloading:.1f}s · Chờ Sheet {sending - ready:.1f}s"
+                               f" · Zalo {sent - sending:.1f}s")
         except ProjectPhotoError as error:
             detail = str(error)
         except Exception as error:

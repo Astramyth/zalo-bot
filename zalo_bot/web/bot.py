@@ -12,7 +12,7 @@ from zalo_bot.activity import snapshot
 from zalo_bot.integrations.data_sources import clean_text, spreadsheet_link, workbook_index
 from zalo_bot.integrations.zalo_web import ZaloGroupError, ZaloLoginRequired, run_zalo
 from zalo_bot.schedules import change_schedule, list_schedules, local_time
-from zalo_bot.sheet_webhook import PORT, Webhook, source_tabs
+from zalo_bot.sheet_webhook import PORT, Webhook, group_names, normalize_groups, source_tabs
 from zalo_bot.workbooks import configured_script, project, saved_urls, workbook_urls, write_settings
 from .access import Access
 from .login import LoginView
@@ -32,7 +32,7 @@ def read_books(directory, app_dir):
         title, tabs = project(key)
         info = names.get(key, {})
         book = books.setdefault(key, dict(title=info.get("title", title), sheets={},
-                                          group=clean_text(saved.get(key, ""))))
+                                          group=normalize_groups(saved.get(key, ""))))
         book["sheets"][gid] = info.get("sheets", tabs).get(gid, f"Sheet {gid}")
     return books
 
@@ -59,6 +59,7 @@ class Bot:
         self.revision = secrets.token_hex(16)
         self.hook = self.view = None
         self.busy = self.result = self.account = ""
+        self.check_id = 0
         self.verified = None
         self.preview = ""
 
@@ -78,7 +79,7 @@ class Bot:
                 mode = ("live" if hook.live else "test") if hook.thread.is_alive() else "lost"
             state = dict(user=user, revision=self.revision, mode=mode, books=self.books,
                          account=self.account, verified=self.verified, busy=self.busy,
-                         result=self.result, preview=self.preview, sending=bool(hook and hook.busy()),
+                         checkId=self.check_id, result=self.result, preview=self.preview, sending=bool(hook and hook.busy()),
                          contacts={"/".join(k): t for k, t in hook.contacts.copy().items()} if hook else {},
                          last=hook.last_contact if hook else None)
         now = int(time.time())
@@ -127,13 +128,14 @@ class Bot:
                     raise ValueError("Không tìm thấy giỏ hàng.")
                 action = f"Gỡ giỏ hàng {books.pop(key)['title']}"
             else:
-                title, group = clean_text(change.title), clean_text(change.group)
+                title, group = clean_text(change.title), normalize_groups(change.group)
                 names = {**books.get(key, {}).get("sheets", {}), **self.scans.get(key, {})}
                 if not title or not change.gids or not set(change.gids) <= names.keys():
                     raise ValueError("Kiểm tra tên giỏ hàng và quét lại các sheet được phép đăng.")
                 sheets = {gid: names[gid] for gid in change.gids}
                 books[key] = dict(title=title, sheets=sheets, group=group)
-                action = f"Lưu {title} · {len(sheets)} sheet → {group or 'Chưa chọn nhóm'}"
+                recipients = " · ".join(group_names(group)) or "Chưa chọn nhóm"
+                action = f"Lưu {title} · {len(sheets)} sheet → {recipients}"
             urls = book_urls(books)
             names = {k: dict(title=b["title"], sheets=b["sheets"]) for k, b in books.items()}
             groups = dict(separate=True, groups=destinations(books))
@@ -204,7 +206,9 @@ class Bot:
                 self.access.record(user, "Mở đăng nhập Zalo dùng chung")
             self.busy = kind
             self.result = ""
+            self.check_id += 1
             self.executor.submit(self._check, user, kind, group, self.view)
+            return self.check_id
 
     def _check(self, user, kind, group, view):
         try:

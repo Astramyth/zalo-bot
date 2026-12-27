@@ -237,6 +237,69 @@ class WebTests(unittest.TestCase):
             self.call("/api/zalo", dict(revision=self.bot.revision, kind="login"), 409)
             self.assertEqual(sender.call_count, 2)
 
+    def test_multiple_groups_are_validated_saved_and_confirmed_together(self):
+        change = self.add()
+        change["revision"] = self.bot.revision
+        for names in (["Nội bộ", "  nội   bộ"], ["Nội bộ", " "], ["x" * 201, "Đối tác"]):
+            self.call("/api/workbook", dict(change, group=names), 400)
+            self.assertEqual(read_books(self.root, self.root)["example"]["group"], "TEST BOT")
+        self.call("/api/workbook", dict(change, group=["  Nội   bộ", "Đối tác, F1"]))
+        state = self.call("/api/state")
+        names = ["Nội bộ", "Đối tác, F1"]
+        self.assertEqual(state["books"]["example"]["group"], names)
+        self.assertEqual(state["books"], read_books(self.root, self.root))
+        self.bot.verified = int(time.time())
+        start = dict(revision=state["revision"], mode="live")
+        for wrong in ("Nội bộ", ["Nội bộ", "Khác"], names[::-1]):
+            self.call("/api/webhook", dict(start, confirm={"example": wrong}), 400)
+        self.call("/api/webhook", dict(start, confirm={"example": names}))
+        self.assertEqual(self.bot.hook.destination, "2 nhóm Zalo")
+
+    def test_workbook_editor_add_check_rescan_and_remove_group(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        self.add()
+        with (sync_playwright() as pw, patch("zalo_bot.web.bot.run_zalo", return_value="Đã xác nhận nhóm F1") as check,
+              patch("zalo_bot.web.bot.workbook_index", return_value=("Giỏ", [SheetTab("0", "Tab 1")]))):
+            browser = pw.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(3000)
+            key, value = self.cookie.split("=", 1)
+            page.context.add_cookies([dict(name=key, value=value, url=self.server.origin)])
+            page.goto(self.server.origin + "/#ket-noi")
+            edit = page.get_by_role("button", name="Chỉnh sửa", exact=True)
+            save = page.get_by_role("button", name="Lưu giỏ hàng")
+            edit.click()
+            add = page.get_by_role("button", name="Thêm nhóm nhận")
+            expect(add).to_be_visible(timeout=2000)
+            add.click()
+            second = page.get_by_role("textbox", name="Nhóm Zalo 2")
+            second.fill("Nhóm F1")
+            page.get_by_role("button", name="Quét sheet").click()
+            expect(page.get_by_text("Đã quét.", exact=False)).to_be_visible()
+            expect(second).to_have_value("Nhóm F1")
+            page.get_by_role("button", name="Kiểm tra nhóm 2").click()
+            expect(page.locator("dialog")).to_contain_text("Đã xác nhận nhóm F1")
+            check.assert_called_once_with(group="Nhóm F1")
+            # A different manager can start a check before this browser polls for the result.
+            check.side_effect = lambda group: f"Đã xác nhận {group}"
+            with page.expect_response("**/api/zalo"):
+                page.get_by_role("button", name="Kiểm tra nhóm 1").click()
+            self.bot.executor.submit(lambda: None).result(3)
+            self.call("/api/zalo", dict(revision=self.bot.revision, kind="group", group="Nhóm khác"))
+            expect(save).to_be_enabled()
+            expect(page.locator("dialog")).to_contain_text("Hãy kiểm tra lại nhóm này.")
+            expect(page.locator("dialog")).not_to_contain_text("Đã xác nhận Nhóm khác")
+            save.click()
+            expect(page.locator(".route")).to_contain_text("Nhóm F1")
+            edit.click()
+            expect(second).to_have_value("Nhóm F1")
+            page.get_by_role("button", name="Xóa nhóm 1").click()
+            save.click()
+            expect(page.locator(".route")).not_to_contain_text("TEST BOT")
+            self.assertEqual(read_books(self.root, self.root)["example"]["group"], "Nhóm F1")
+            browser.close()
+
     def test_group_check_reports_duplicate_names_without_leaking_browser_errors(self):
         duplicate = 'Tìm thấy nhiều nhóm tên “TEST BOT VHGP” trên Zalo Web.'
         with patch("zalo_bot.web.bot.run_zalo", side_effect=[ZaloGroupError(duplicate), RuntimeError("private")]):

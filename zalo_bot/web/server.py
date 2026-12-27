@@ -38,13 +38,13 @@ class Workbook(Change):
     key: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,200}$")
     title: str = Field(default="", max_length=250)
     gids: list[str] = Field(default_factory=list, max_length=1000)
-    group: str = Field(default="", max_length=200)
+    group: str | list[str] = ""
     remove: bool = False
 
 
 class Mode(Change):
     mode: Literal["test", "live", "off"]
-    confirm: dict[str, str] | None = None
+    confirm: dict[str, str | list[str]] | None = None
 
 
 class Check(Change):
@@ -189,7 +189,7 @@ def create_app(bot, origin):
 
     @app.post("/api/zalo")
     def zalo(request: Request, body: Check):
-        bot.connect(request.state.user, request.state.token, body)
+        return bot.connect(request.state.user, request.state.token, body)
 
     @app.post("/api/view")
     def view(request: Request):

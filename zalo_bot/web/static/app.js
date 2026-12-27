@@ -37,6 +37,8 @@ function stamp(seconds, full=false) {
   return `${s.slice(8,10)}/${s.slice(5,7)} ${s.slice(11, full ? 19 : 16)}`;
 }
 const sheet = (id,gid,range='') => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit#gid=${encodeURIComponent(gid)}${range}`;
+const groupNames = book => Array.isArray(book.group) ? book.group : [book.group || ''];
+const lines = text => esc(text).replaceAll('\n','<br>');
 const dialog = $('dialog');
 let data, page, requestNumber = 0, toastTimer, onSubmit, onClose;
 function notify(text) {
@@ -147,7 +149,7 @@ function activity(limit) {
   const entries = limit ? data.recent.slice(0,limit) : data.recent.filter(e=>matches(e,e.state));
   return table(['Thời gian','Mã căn','Nguồn','Nhóm nhận','Trạng thái','Chi tiết'], entries.map(e=>[
     stamp(e.created,true), `<strong>${esc(e.unit || '—')}</strong>`, esc(e.channel),
-    e.live ? esc(e.target) : 'Chạy thử', badge(e.state), esc(e.detail || '—'),
+    e.live ? lines(e.target) : 'Chạy thử', badge(e.state), lines(e.detail || '—'),
   ]), data.recent.length ? 'Không tìm thấy lượt đăng phù hợp.' : 'Chưa có lượt đăng từ Google Sheets.');
 }
 function plans() {
@@ -157,8 +159,8 @@ function plans() {
     const editable = ['PLANNED','DUE'].includes(state);
     return [stamp(p.due), `<strong>${esc(p.unit)}</strong>`,
       `<a target="_blank" rel="noreferrer" href="${sheet(key,gid,'&range=C'+Number(p.row_number))}">${esc(p.tab)}</a>`,
-      p.live ? esc(p.target) : 'Chạy thử', badge(state) + (p.wanted ? ' '+stamp(p.wanted) : ''),
-      editable ? `<div class="row"><button data-action="time" data-id="${esc(p.id)}">Đổi giờ</button><button class="link danger" data-action="cancel" data-id="${esc(p.id)}">Hủy lịch</button></div>` : esc(p.message || 'Chờ đồng bộ')];
+      p.live ? lines(p.target) : 'Chạy thử', badge(state) + (p.wanted ? ' '+stamp(p.wanted) : ''),
+      editable ? `<div class="row"><button data-action="time" data-id="${esc(p.id)}">Đổi giờ</button><button class="link danger" data-action="cancel" data-id="${esc(p.id)}">Hủy lịch</button></div>` : lines(p.message || 'Chờ đồng bộ')];
   }), data.plans.length ? 'Không có lịch phù hợp.' : 'Chọn một căn trong Google Sheets để hẹn giờ đăng.');
 }
 function metrics() {
@@ -178,9 +180,10 @@ function routes(controls) {
   const button = controls ? `<button data-action="add" ${locked?'disabled':''}>${icon('plus')}Thêm giỏ hàng</button>` : '<a href="#ket-noi">Quản lý</a>';
   const rows = Object.entries(data.books).map(([key,b])=>`<div class="route">
       <span class="tile mint">${icon('sheet')}</span><div><strong>${esc(b.title)}</strong>
-      <small>${Object.keys(b.sheets).length} sheet</small></div>
+      <small>${Object.keys(b.sheets).length} sheet${b.group ? ' · '+groupNames(b).length+' nhóm' : ''}</small></div>
       <span class="arrow">${icon('next')}</span>
-      <div class="destination">${icon('chat')}${esc(b.group || 'Chưa chọn nhóm')}</div>
+      <div class="destinations">${groupNames(b).map(name =>
+        `<div class="destination">${icon('chat')}<span>${esc(name || 'Chưa chọn nhóm')}</span></div>`).join('')}</div>
       ${controls ? `<button data-action="edit" data-id="${esc(key)}" ${locked?'disabled':''}>Chỉnh sửa</button>` : ''}
     </div>${controls ? `<div class="sheets">${Object.entries(b.sheets).map(([gid,title])=>
       `<div><a target="_blank" rel="noreferrer" href="${sheet(key,gid)}">${esc(title)}</a><small>${stamp(data.contacts[key+'/'+gid])}</small></div>`).join('')}</div>` : ''}`);
@@ -269,7 +272,7 @@ $('#modal').onsubmit = async event => {
 function schedule(id, cancel) {
   const plan = data.plans.find(p=>p.id === id);
   const label = cancel ? 'Hủy lịch' : 'Đổi giờ';
-  modal(label+' · '+plan.unit, `<p>${esc(plan.tab)} · ${stamp(plan.due)} · ${esc(plan.live ? plan.target : 'Chạy thử')}</p>
+  modal(label+' · '+plan.unit, `<p>${esc(plan.tab)} · ${stamp(plan.due)}<br>${lines(plan.live ? plan.target : 'Chạy thử')}</p>
     ${cancel ? '<p>Hủy lịch đăng bài này?</p>' : `<label>Ngày và giờ Việt Nam<input type="datetime-local" id="when" value="${iso(plan.due).slice(0,16)}" required></label>`}`,
     label, async () => {
       const wanted = cancel ? 0 : Date.parse($('#when').value+':00+07:00')/1000;
@@ -283,7 +286,7 @@ function webhook(mode) {
   const skipped = plans.filter(p=>{
     const [key,gid] = p.source.split('/');
     return p.live && ['DUE','PLANNED'].includes(p.status) &&
-      (!Object.hasOwn(books,key) || !Object.hasOwn(books[key].sheets,gid) || p.target !== books[key].group);
+      (!Object.hasOwn(books,key) || !Object.hasOwn(books[key].sheets,gid) || p.target !== groupNames(books[key]).join('\n'));
   });
   const titles = {off:'Dừng webhook', test:'Bật chạy thử', live:'Bật gửi thật'};
   const text = {
@@ -293,7 +296,8 @@ function webhook(mode) {
   };
   modal(titles[mode], `<p>${text[mode]}</p>${mode === 'live' ?
     `<p>Tài khoản Zalo · <strong>${esc(data.account || 'Đã xác minh')}</strong></p>
-      <ul>${Object.values(books).map(b=>`<li>${esc(b.title)} → <strong>${esc(b.group)}</strong></li>`).join('')}</ul>
+      ${Object.values(books).map(b=>`<strong>${esc(b.title)} · ${groupNames(b).length} nhóm</strong>
+        <ul>${groupNames(b).map(name=>`<li>${esc(name)}</li>`).join('')}</ul>`).join('')}
       ${skipped.length ? `<p class="error">${skipped.length} lịch chờ có nguồn hoặc nhóm khác sẽ không được gửi.</p>` : ''}
       <label class="row"><input type="checkbox" required>Tôi đã kiểm tra đúng tài khoản và nhóm nhận.</label>` : ''}`,
     titles[mode], () => api('webhook',{revision,mode,confirm:mode==='live'?confirm:null}));
@@ -311,23 +315,59 @@ function workbook(key) {
     <div id="editor" hidden>
       <label>Tên giỏ hàng<input id="book-title" maxlength="250"></label>
       <fieldset><legend>Sheet được phép đăng</legend><div id="tabs"></div></fieldset>
-      <label>Nhóm Zalo nhận bài<div class="row"><input id="group" maxlength="200" placeholder="Nhập đúng tên nhóm Zalo">
-        <button type="button" id="check-group">Kiểm tra</button></div></label>
-      <p id="group-info">Kiểm tra nhóm sẽ không gửi tin.</p>
-      <p>Kiểm tra lịch chờ và cập nhật Apps Script khi đổi danh sách sheet.</p>
+      <div class="row spread"><strong>Nhóm Zalo nhận bài</strong>
+        <button type="button" class="link" id="add-group">${icon('plus')}Thêm nhóm nhận</button></div>
+      <div id="groups"></div>
+      <small>Mỗi nhóm nhận cùng bài và ảnh. Nút Kiểm tra không gửi tin.</small>
+      <p>Kiểm tra lịch chờ trước khi đổi nhóm. Chỉ cần cập nhật Apps Script khi đổi danh sách sheet.</p>
     </div>
     ${current?'<button type="button" id="remove" class="link danger">Gỡ giỏ hàng</button>':''}`,
     'Lưu giỏ hàng', async () => {
       if (!key || busy) return;
       const gids = [...dialog.querySelectorAll('#tabs input:checked')].map(i=>i.value);
       if (!gids.length) throw new Error('Chọn ít nhất một sheet.');
-      await api('workbook',{revision,key,title:$('#book-title').value,group:$('#group').value,gids});
+      const group = [...dialog.querySelectorAll('#groups input')].map(input=>input.value);
+      await api('workbook',{revision,key,title:$('#book-title').value,group,gids});
       notify('Đã lưu giỏ hàng.');
     }, () => { valid = false; });
+  const groups = $('#groups');
+  function labelGroups() {
+    [...groups.children].forEach((row, i) => {
+      row.querySelector('input').ariaLabel = 'Nhóm Zalo ' + (i+1);
+      row.querySelector('.check').ariaLabel = 'Kiểm tra nhóm ' + (i+1);
+      row.querySelector('.remove').ariaLabel = 'Xóa nhóm ' + (i+1);
+    });
+  }
+  function addGroup(name) {
+    const row = document.createElement('div');
+    row.innerHTML = `<div class="row"><input maxlength="200" placeholder="Nhập đúng tên nhóm Zalo">
+      <button type="button" class="check">Kiểm tra</button>
+      <button type="button" class="remove link danger" title="Xóa nhóm">${icon('x')}</button></div>
+      <small role="status"></small>`;
+    const input = row.querySelector('input'), info = row.querySelector('small');
+    input.value = name;
+    input.oninput = () => { info.textContent = ''; };
+    row.querySelector('.check').onclick = () => checkGroup(input, info);
+    row.querySelector('.remove').onclick = () => {
+      if (groups.childElementCount === 1) {
+        input.value = info.textContent = '';
+        input.focus();
+      } else {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        labelGroups();
+        next.querySelector('input').focus();
+      }
+    };
+    groups.append(row);
+    labelGroups();
+    return input;
+  }
+  $('#add-group').onclick = () => addGroup('').focus();
   function fill(book, scanned) {
+    if ($('#editor').hidden) groupNames(book).forEach(addGroup);
     $('#editor').hidden = false;
     $('#book-title').value = book.title;
-    $('#group').value = book.group || '';
     $('#tabs').innerHTML = Object.entries({...book.sheets,...scanned}).map(([gid,name])=>
       `<label class="row"><input type="checkbox" value="${esc(gid)}" ${Object.hasOwn(book.sheets,gid)?'checked':''}>
         ${esc(name)}${scanned && !Object.hasOwn(scanned,gid)?' · Không thấy khi quét':''}</label>`).join('');
@@ -339,6 +379,7 @@ function workbook(key) {
   else $('#accept').disabled = true;
   $('#scan').onclick = async () => {
     const url = $('#url').value;
+    groups.querySelectorAll('.check').forEach(button => button.disabled = true);
     busy = $('#scan').disabled = $('#accept').disabled = $('#url').readOnly = true;
     $('#scan-info').textContent = 'Đang quét…';
     try {
@@ -346,7 +387,7 @@ function workbook(key) {
       if (!valid) return;
       key = result.key;
       const book = books[key] || {title:result.title,sheets:{}};
-      const saved = $('#editor').hidden ? book : {...book,title:$('#book-title').value,group:$('#group').value};
+      const saved = $('#editor').hidden ? book : {...book,title:$('#book-title').value};
       const draft = [...dialog.querySelectorAll('#tabs input')].map(i=>[i.value,i.checked]);
       fill(saved,result.sheets);
       for (const input of dialog.querySelectorAll('#tabs input')) {
@@ -358,25 +399,30 @@ function workbook(key) {
     } finally {
       if (valid) {
         busy = $('#scan').disabled = false;
+        groups.querySelectorAll('.check').forEach(button => button.disabled = false);
         $('#url').readOnly = Boolean(key);
         $('#accept').disabled = !key;
       }
     }
   };
-  $('#check-group').onclick = async () => {
-    const group = $('#group').value;
-    const info = $('#group-info');
+  async function checkGroup(input, info) {
+    if (busy) return;
+    const group = input.value;
+    const controls = dialog.querySelectorAll('#groups button, #groups input, #accept, #scan, #add-group, #remove');
+    controls.forEach(el => el.disabled = true);
     try {
-      await api('zalo',{revision,kind:'group',group});
       info.textContent = 'Đang tìm nhóm…';
+      const checkId = await api('zalo',{revision,kind:'group',group});
+      let state;
       do {
         await new Promise(resolve=>setTimeout(resolve,1000));
         if (!valid) return;
-        await refresh();
-      } while (data?.busy === 'group');
-      if (valid) info.textContent = data?.result || 'Vui lòng thử lại.';
+        state = await api('state');
+      } while (state.checkId === checkId && state.busy === 'group');
+      info.textContent = state.checkId === checkId ? state.result : 'Có lượt kiểm tra khác. Hãy kiểm tra lại nhóm này.';
     } catch (error) { info.textContent = error.message; }
-  };
+    finally { if (valid) controls.forEach(el => el.disabled = false); }
+  }
   if (current) $('#remove').onclick = async () => {
     if (!confirm(`Gỡ “${current.title}” khỏi bot? Lịch của giỏ này sẽ không gửi. Dữ liệu trên Google Sheets vẫn được giữ.`)) return;
     try {

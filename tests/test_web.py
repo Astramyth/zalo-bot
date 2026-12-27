@@ -17,7 +17,7 @@ import uvicorn
 from zalo_bot.integrations.data_sources import SheetTab
 from zalo_bot.integrations.zalo_web import ZaloGroupError
 from zalo_bot.paths import lock_bot
-from zalo_bot.web.__main__ import offer_exe_key
+from zalo_bot.web import __main__ as launcher
 from zalo_bot.web.bot import Bot, read_books
 from zalo_bot.web.login import LoginView, login_screen
 from zalo_bot.web.server import create_app
@@ -67,7 +67,7 @@ class WebhookKeyTests(unittest.TestCase):
     def offer(self, answer):
         with (patch("sys.stdin.isatty", return_value=True), patch("builtins.print"),
               patch("builtins.input", return_value=answer) as prompt):
-            offer_exe_key(self.bot, self.exe)
+            launcher.offer_exe_key(self.bot, self.exe)
             return prompt.called
 
     def test_local_consent_required_and_existing_key_never_replaced(self):
@@ -145,6 +145,20 @@ class WebTests(unittest.TestCase):
                 lock_bot(self.root)
         finally:
             lock.unlock()
+
+    def test_reopening_web_keeps_existing_session_and_does_not_start_a_tunnel(self):
+        port = int(self.server.origin.rsplit(":", 1)[1])
+        with (patch.object(launcher, "MANAGER_PORT", port), patch.object(launcher, "DATA_DIR", self.root),
+              patch.object(launcher, "lock_bot") as lock, patch.object(launcher, "quick_tunnel") as tunnel):
+            with patch("sys.argv", ["web"]), patch("builtins.print") as output:
+                launcher.main()
+                self.assertIn(self.server.origin, str(output.call_args_list))
+            for args in (["--origin", "https://other.example"], ["--quick"]):
+                with patch("sys.argv", ["web", *args]), patch("sys.stderr"), self.assertRaises(SystemExit):
+                    launcher.main()
+            lock.assert_not_called()
+            tunnel.assert_not_called()
+        self.assertEqual(self.call("/api/state")["revision"], self.revision)
 
     def test_authentication_origin_session_and_revocation(self):
         self.assertIn(b"Zalo Bot", self.call("/", cookie=""))

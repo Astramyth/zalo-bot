@@ -10,7 +10,7 @@ Mỗi người quản lý dùng tài khoản web riêng. Mọi quản lý có qu
 4. Nếu web chưa có khóa và bản EXE đã cấu hình cùng các tệp và sheet, cửa sổ sẽ hỏi có dùng khóa EXE không. Nhập `y` khi tiếp tục dùng Apps Script của bản EXE. Chọn `N` để tạo khóa riêng và cập nhật `WEBHOOK_SECRET` trong Apps Script. Chờ dòng **Trang quản trị** rồi mở liên kết HTTPS được cấp. Chỉ gửi liên kết cho các quản lý đã cấp tài khoản.
 5. Vào **Kết nối**. Mỗi lần khởi động web, webhook đều đang tắt. Kiểm tra đúng giỏ hàng, nhóm và chế độ rồi bật lại. Người quản lý có thể đóng trình duyệt sau khi thiết lập. Giữ máy thức, có mạng và giữ cửa sổ chạy web mở.
 
-Lưu [trang quản trị cố định](https://annhome-noti.astramyth.us) vào dấu trang. Khi chuyển từ liên kết tạm, đăng nhập lại bằng tài khoản web đã có.
+Lưu [trang quản trị cố định](https://annhome-noti.astramyth.us) vào dấu trang. Nếu mở `Mo Web.bat` lần nữa khi web đang chạy, cửa sổ mới sẽ hiện địa chỉ quản trị. Có thể đóng cửa sổ mới mà vẫn giữ phiên đăng nhập và trạng thái webhook. Khi chuyển từ liên kết tạm, đăng nhập lại bằng tài khoản web đã có.
 
 ## Cấp và thu hồi quyền trên máy bot
 

@@ -1,13 +1,16 @@
 """Run a single manager server on loopback, optionally behind cloudflared."""
 import argparse
+import errno
 import re
 import shutil
 import socket
 import subprocess
 import sys
 import threading
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from getpass import getpass
+from http.client import HTTPConnection, HTTPException
+from urllib.parse import urlsplit
 
 import uvicorn
 
@@ -16,7 +19,9 @@ from zalo_bot.sheet_webhook import source_tabs
 from zalo_bot.workbooks import saved_urls
 from .access import Access
 from .bot import Bot
-from .server import create_app
+from .server import STATIC, create_app
+
+MANAGER_PORT = 8766
 
 
 def offer_exe_key(bot, exe_directory):
@@ -82,6 +87,19 @@ def run(bot, origin, listener):
     uvicorn.Server(config).run(sockets=[listener])
 
 
+def manager_running(port, origin):
+    url = urlsplit(origin)
+    try:
+        # Check the local server with the same host and scheme the tunnel forwards.
+        with closing(HTTPConnection("127.0.0.1", port, timeout=2)) as conn:
+            conn.request("GET", "/", headers={"Host": url.netloc, "X-Forwarded-Proto": url.scheme})
+            with conn.getresponse() as response:
+                home = (STATIC / "index.html").read_bytes()
+                return response.status == 200 and response.read(len(home) + 1) == home
+    except (OSError, HTTPException):
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="Quản lý chung một Zalo Bot trên web.")
     action = parser.add_mutually_exclusive_group()
@@ -109,7 +127,7 @@ def main():
             print("Đã lưu tài khoản quản trị.")
             if args.user:
                 return
-        port = 8766
+        port = MANAGER_PORT
         origin = f"http://127.0.0.1:{port}"
         if args.origin:
             origin = args.origin.lower().rstrip("/")
@@ -117,7 +135,16 @@ def main():
                 raise ValueError("Nhập địa chỉ dạng https://quanly.example.com.")
         # Never publish another service if the manager port is already occupied.
         with socket.socket() as listener:
-            listener.bind(("127.0.0.1", port))
+            try:
+                listener.bind(("127.0.0.1", port))
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+                if not args.quick and manager_running(port, origin):
+                    print(f"Web quản trị đang chạy. Mở {origin} trong trình duyệt.")
+                    print("Bạn có thể đóng cửa sổ này. Bot vẫn tiếp tục chạy.")
+                    return
+                raise RuntimeError(f"Cổng {port} đang bận. Kiểm tra ứng dụng đang dùng cổng này.") from error
             lock = lock_bot(DATA_DIR)
             try:
                 bot = Bot(DATA_DIR, APP_DIR)

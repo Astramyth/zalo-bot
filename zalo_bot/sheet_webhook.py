@@ -8,7 +8,10 @@ import socket
 import sqlite3
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import closing
+from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import ProxyHandler, Request as LocalRequest, build_opener
@@ -33,7 +36,6 @@ PATH = "/webhook/post"
 
 def check_local_webhook():
     """Smoke test the packaged app without opening Chrome or a public tunnel."""
-    from concurrent.futures import ThreadPoolExecutor
     from zalo_bot.ui import webhook_dialog  # Check that the dialog is bundled.
 
     SCRIPT_PATH.read_text("utf-8")
@@ -140,6 +142,22 @@ def report_from_row(row):
                       loan_photos=tim or field("loans") == "yes")
 
 
+@dataclass
+class PendingPost:
+    report: ShopNotice
+    gid: str
+    confirmed: threading.Event = field(default_factory=threading.Event)
+    download: Future | None = None
+
+    def load(self, all_photos):
+        directory = TemporaryDirectory(prefix="zalo-hook-")
+        try:
+            return directory, fetch_project_photos(self.report, directory.name, all_photos, gid=self.gid)
+        except Exception:
+            directory.cleanup()
+            raise
+
+
 class Webhook:
     def __init__(self, directory, url, group: str | dict[str, str | list[str]], live, executor, log, all_photos=False):
         self.sources = source_tabs(url)
@@ -156,6 +174,7 @@ class Webhook:
         self.executor, self.log = executor, log
         self.key = secret_key(directory).encode("ascii")
         self.database = directory / "webhook.sqlite3"
+        self.loader = ThreadPoolExecutor(max_workers=1)
         self.pending = {}
         self.lock = threading.Lock()
         self.accepting = False
@@ -181,6 +200,7 @@ class Webhook:
                     live INTEGER, state TEXT, detail TEXT, created INTEGER)""")
                 db.execute("""CREATE TABLE IF NOT EXISTS group_receipts (
                     job_id TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(job_id, target))""")
+                db.execute("CREATE TABLE IF NOT EXISTS job_albums (job_id TEXT PRIMARY KEY, photos BLOB NOT NULL)")
                 init_schedules(db)
                 db.execute("""UPDATE jobs SET state='REVIEW', detail='Bot đã khởi động lại. Kiểm tra nhóm.'
                               || CASE WHEN state='SENDING' THEN char(10) || detail ELSE '' END
@@ -206,8 +226,9 @@ class Webhook:
             if only_if_idle and self.pending:
                 raise RuntimeError("Chờ xử lý xong bài đang gửi trước khi dừng webhook.")
             self.accepting = False
-            for event in self.pending.values():
-                event.set()
+            for post in self.pending.values():
+                post.confirmed.set()
+            self.loader.shutdown(wait=False, cancel_futures=True)
         self.server.should_exit = True
         self.thread.join(timeout=3)
 
@@ -282,7 +303,7 @@ class Webhook:
                 if existing["fingerprint"] != fingerprint:
                     raise HTTPException(409)
                 if action == "CONFIRM" and existing["state"] == "READY" and request_id in self.pending:
-                    self.pending[request_id].set()
+                    self.pending[request_id].confirmed.set()
                 return result
             if action != "POST_UNIT":
                 raise HTTPException(404)
@@ -302,30 +323,37 @@ class Webhook:
             if any(names.intersection(target.casefold().split("\n")) for target, in pending):
                 raise HTTPException(409)
             # A fresh tick gets a new ID. Resume only the last identical partial post, never a new appointment.
+            previous_id = None
             if self.live and len(names) > 1 and data.get("planDue") is None:
                 previous = db.execute("""SELECT id, fingerprint, state FROM jobs
                     WHERE source=? AND unit=? AND live=1 AND state IN ('SENT','REVIEW')
                     ORDER BY rowid DESC LIMIT 1""", ("/".join(source), report.unit)).fetchone()
                 if previous and previous["state"] == "REVIEW" and previous["fingerprint"] == fingerprint:
-                    db.execute("INSERT INTO group_receipts SELECT ?,target FROM group_receipts WHERE job_id=?",
-                               (request_id, previous["id"]))
+                    previous_id = previous["id"]
             db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?)",
                        (request_id, fingerprint, "/".join(source), report.unit, group,
                         self.live, "QUEUED", "Đang chờ", int(time.time())))
             db.execute("UPDATE schedules SET state='DISPATCHED',updated=? WHERE id=?",
                        (int(time.time()), request_id))
             db.commit()
-            self.pending[request_id] = threading.Event()
+            self.pending[request_id] = PendingPost(report, source[1])
             try:
-                self.executor.submit(self.process, request_id, report, group, time.monotonic())
+                self.executor.submit(self.process, request_id, group, time.monotonic(), previous_id)
             except RuntimeError:
                 self.pending.pop(request_id, None)
-                db.execute("DELETE FROM group_receipts WHERE job_id=?", (request_id,))
                 db.execute("DELETE FROM jobs WHERE id=?", (request_id,))
                 db.execute("UPDATE schedules SET state='ERROR',detail='Không tạo được lệnh gửi.' WHERE id=?",
                            (request_id,))
                 raise HTTPException(503) from None
+            self.prefetch()
             return JSONResponse({"state": "QUEUED"}, status_code=202)
+
+    def prefetch(self):
+        # Under self.lock, keep only the current and next album ready for the single Zalo sender.
+        if self.live and self.accepting:
+            for post in islice(self.pending.values(), 2):
+                if post.download is None:
+                    post.download = self.loader.submit(post.load, self.all_photos)
 
     def update(self, request_id, state, detail):
         with closing(self.connect()) as db:
@@ -345,14 +373,20 @@ class Webhook:
             return "REVIEW", "Chưa xác nhận đủ chữ và ảnh. Kiểm tra nhóm trước khi thử lại."
         return "SENT", f"Đã gửi chữ và {len(photos)} ảnh"
 
-    def send_groups(self, request_id, target, unit, template, photos):
+    def send_groups(self, request_id, target, unit, template, photos, previous_id=None):
         if "\n" not in target:
             self.update(request_id, "SENDING", "Đang gửi")
             return self.send_group(target, unit, template, photos)
 
         names = target.split("\n")
         details = []
+        # The same Drive link can yield different files. Compare ordered digests, never temporary paths.
+        album = b"".join(hashlib.sha256(photo.read_bytes()).digest() for photo in photos)
         with closing(self.connect()) as db:
+            db.execute("INSERT INTO job_albums VALUES (?,?)", (request_id, album))
+            if previous_id:
+                db.execute("""INSERT INTO group_receipts SELECT ?,target FROM group_receipts
+                    JOIN job_albums USING (job_id) WHERE job_id=? AND photos=?""", (request_id, previous_id, album))
             sent = {name for name, in db.execute("SELECT target FROM group_receipts WHERE job_id=?", (request_id,))}
             uncertain = False
             for name in names:
@@ -380,32 +414,38 @@ class Webhook:
             state, summary = "ERROR", f"Chưa gửi được nhóm nào ({count}). Xem Nhật ký."
         return state, "\n".join([summary, *details])
 
-    def process(self, request_id, report, group, started):
+    def process(self, request_id, group, started, previous_id):
+        with self.lock:
+            post = self.pending[request_id]
+        report = post.report
         state, detail = "ERROR", "Không xử lý được yêu cầu."
         try:
-            template = format_notice(report)
             if not self.live:
-                self.log(f"Chạy thử → {group or 'Chưa chọn nhóm'} · {template.text}")
+                self.log(f"Chạy thử → {group or 'Chưa chọn nhóm'} · {format_notice(report).text}")
                 state, detail = "TESTED", "Thử OK · chưa tải ảnh, chưa gửi Zalo"
                 return
             downloading = time.monotonic()
-            if not self.accepting or downloading - started > 120:
-                detail = "Quá hạn chờ. Hãy tick lại."
+            if post.download is None or post.download.cancelled():
+                detail = "Bot đang dừng. Chưa gửi."
                 return
-            with TemporaryDirectory(prefix="zalo-hook-") as directory:
-                photos = fetch_project_photos(report, directory, self.all_photos)
+            directory, photos = post.download.result()
+            with directory:
+                if not self.accepting or downloading - started > 120:
+                    detail = "Quá hạn chờ. Hãy tick lại."
+                    return
+                template = format_notice(report)
                 if not photos:
                     raise ValueError("Không có ảnh.")
                 # A second signed snapshot protects against edits while queued/downloading.
                 ready = time.monotonic()
                 self.update(request_id, "READY", "Chờ kiểm tra lại dòng")
-                confirmed = self.pending[request_id].wait(30)
+                confirmed = post.confirmed.wait(30)
                 sending = time.monotonic()
                 if not confirmed or not self.accepting or sending - started > 150:
                     detail = "Chưa xác nhận lại dữ liệu. Không gửi."
                     return
                 state, detail = "REVIEW", "Chưa xác nhận đủ chữ và ảnh. Kiểm tra nhóm trước khi thử lại."
-                state, detail = self.send_groups(request_id, group, report.unit, template, photos)
+                state, detail = self.send_groups(request_id, group, report.unit, template, photos, previous_id)
                 if state == "SENT":
                     sent = time.monotonic()
                     detail += (f"\nTổng {sent - started:.1f}s · Chờ lượt {downloading - started:.1f}s"
@@ -424,3 +464,4 @@ class Webhook:
             finally:
                 with self.lock:
                     self.pending.pop(request_id, None)
+                    self.prefetch()

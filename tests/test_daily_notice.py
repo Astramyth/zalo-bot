@@ -598,6 +598,22 @@ class DailyNoticeTest(unittest.TestCase):
             self.assertEqual(fetch_project_photos(current, "."), ("main", "normal", "early", "fixed"))
             fallback.assert_not_called()
 
+    def test_ghc_beverly_picks_only_18_months_and_the_root_fixed_loan(self):
+        source = shop_sheet().replace("BE601.S03", "BE526.05").replace(">Shop<", ">3PN<")
+        report = replace(parse_shop(source, "BE526.05", "GHC"), photo_link=DriveItem("folder", "unit"))
+        root = [("Hình Căn.jpg", DriveItem("file", "main")), ("TT Chuẩn.jpg", DriveItem("file", "normal")),
+                ("TT Sớm.jpg", DriveItem("file", "early")), ("Vay 70%_LSCĐ.jpg", DriveItem("file", "fixed")),
+                ("Cũ", DriveItem("folder", "old")), ("Vay 70%_HTLS 0%", DriveItem("folder", "loan"))]
+        loans = [(f"{n} tháng.jpg", DriveItem("file", str(n))) for n in (24, 18, 30, 36)]
+        loans.append(("Cũ", DriveItem("folder", "old")))
+        with (patch("zalo_bot.integrations.project_photos.folder_entries",
+                    side_effect=lambda f: {"unit": root, "loan": loans}[f.identifier]),
+              patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier)):
+            self.assertEqual(fetch_project_photos(report, "."), ("main", "normal", "early", "18", "fixed"))
+            loans.append(("18T.jpg", DriveItem("file", "another")))
+            with self.assertRaisesRegex(ValueError, "Trùng phiếu 18T"):
+                fetch_project_photos(report, ".")
+
     def test_opus_one_sends_the_unit_and_four_matching_slips_in_order(self):
         source = shop_sheet().replace("BE601.S03", "OS221.07").replace("Beverly", "The Opus One")
         report = replace(parse_shop(source, "OS221.07", "GHC"), photo_link=DriveItem("folder", "unit"))
@@ -607,6 +623,8 @@ class DailyNoticeTest(unittest.TestCase):
         with (patch("zalo_bot.integrations.project_photos.folder_entries", return_value=root),
               patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier)):
             expected = ("main", "normal", "stretch", "15", "51")
+            self.assertEqual(fetch_project_photos(report, "."), expected)
+            root[1] = ("TT Gĩan.jpg", DriveItem("file", "stretch"))
             self.assertEqual(fetch_project_photos(report, "."), expected)
             root.extend([("TT Sớm.jpg", DriveItem("file", "early")), ("VAY 70%", DriveItem("folder", "loan")),
                          ("Vay 80%_15T_cũ.jpg", DriveItem("file", "old"))])
@@ -618,6 +636,41 @@ class DailyNoticeTest(unittest.TestCase):
                 fetch_project_photos(report, ".")
             root[:] = [("Hình Căn.jpg", DriveItem("file", "main")), ("TT Sớm.jpg", DriveItem("file", "early"))]
             self.assertEqual(fetch_project_photos(report, "."), ("main", "early"))
+
+    def test_os_on_ghc_and_os3_include_all_current_payment_slips(self):
+        source = shop_sheet().replace("BE601.S03", "OS327.07").replace("Beverly", "The Opus One")
+        report = replace(parse_shop(source, "OS327.07", "OS3"), photo_link=DriveItem("folder", "unit"))
+        root = [("Vay 18T.jpg", DriveItem("file", "18")), ("TT Nhanh.jpg", DriveItem("file", "fast")),
+                ("OS327.07.png", DriveItem("file", "main")), ("TT Chuẩn.jpg", DriveItem("file", "normal")),
+                ("TT Nhanh_cũ.jpg", DriveItem("file", "old")), ("Nội thất.jpg", DriveItem("file", "other")),
+                ("Vay 18T.jpg", DriveItem("file", "18")), ("PTG.pdf", DriveItem("file", "pdf"))]
+        with (patch("zalo_bot.integrations.project_photos.folder_entries", return_value=root),
+              patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier)):
+            self.assertEqual(fetch_project_photos(report, ".", gid="957053491"), ("main", "normal", "fast", "18"))
+            self.assertEqual(fetch_project_photos(report, ".", gid="1470131364"), ("main", "normal"))
+            root.extend([("TT Gĩan.jpg", DriveItem("file", "stretch")), ("Vay 80%_51T.jpg", DriveItem("file", "51")),
+                         ("PTG phương án mới.webp", DriveItem("file", "new")),
+                         ("Tiến độ đặc biệt.jpg", DriveItem("file", "special"))])
+            for gid in ("1813487535", "957053491"):
+                photos = fetch_project_photos(report, ".", gid=gid)
+                self.assertEqual(photos[:2], ("main", "normal"))
+                self.assertCountEqual(photos[2:], ("stretch", "fast", "18", "51", "new", "special"))
+            root.append(("TT_Nhanh.png", DriveItem("file", "second")))
+            with self.assertRaisesRegex(ValueError, "Trùng phiếu"):
+                fetch_project_photos(report, ".", gid="957053491")
+
+    def test_ghc_glory_heights_uses_deferred_and_unqualified_70_percent_slips(self):
+        source = shop_sheet().replace("BE601.S03", "GH624.02").replace("Beverly", "Glory Heights")
+        report = replace(parse_shop(source, "GH624.02", "GHC"), photo_link=DriveItem("folder", "unit"))
+        root = [("Vay 70%.jpg", DriveItem("file", "loan")), ("TT Giãn.jpg", DriveItem("file", "stretch")),
+                ("Hình Căn.jpg", DriveItem("file", "main")), ("TT Chuẩn.jpg", DriveItem("file", "normal")),
+                ("Vay 80%_15T.jpg", DriveItem("file", "15")), ("TT Sớm.jpg", DriveItem("file", "early"))]
+        with (patch("zalo_bot.integrations.project_photos.folder_entries", return_value=root),
+              patch("zalo_bot.integrations.project_photos.download_photo", side_effect=lambda item, *_: item.identifier)):
+            self.assertEqual(fetch_project_photos(report, ".", gid="1813487535"), ("main", "normal", "stretch", "loan"))
+            self.assertEqual(fetch_project_photos(replace(report, project="Beverly"), "."), ("main", "normal", "early"))
+            del root[:2]
+            self.assertEqual(fetch_project_photos(report, "."), ("main", "normal", "early"))
 
     def test_vhhvb_fixed_loan_is_in_subfolder_and_archived_images_are_excluded(self):
         report = replace(parse_shop(shop_sheet(), "BE601.S03"), unit="VK4-83", area_label="Diện tích đất", loan_photos=True,

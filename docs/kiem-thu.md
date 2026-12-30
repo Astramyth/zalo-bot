@@ -22,6 +22,9 @@ Các bài kiểm thử dùng dữ liệu mô phỏng. Các bước kiểm tra g�
 3. Lần lượt chọn ba tab VHGP là GHC CĐT, Shop CĐT và Shop ĐQ. So sánh **DT Tim**, **DT TT**, giá bán chưa VAT và hình căn với [bảng cột](webhook.md#khi-nào-bot-nhận-được-yêu-cầu). Xác nhận các cột quà tặng không tạo dòng ưu đãi. Dòng cần Check Admin hoặc đã bán không được gửi qua webhook.
 4. Trên tab Shop CĐT của VHGP, kiểm tra **BE601.S12** có hình căn đầu tiên, tiếp đến là TT Chuẩn, TT Sớm, 18T và TT Vay LSCĐ. Thử **BE601.S03** để kiểm tra thư mục dự phòng Beverly khi link gốc trống.
 5. Trên GHC CĐT của VHGP, kiểm tra **OS221.07** của The Opus One có hình căn đứng đầu, sau đó là TT Chuẩn, TT Giãn, Vay 80%_15T và Vay 80%_51T. Với **S6.0517.12**, kiểm tra bot chỉ chọn hình căn khi thư mục vẫn giữ các tệp mẫu.
+6. Với **BE526.05** trên GHC CĐT, dùng `fetch_project_photos` để tải thử vào thư mục tạm. Kiểm tra đủ 5 ảnh theo thứ tự Hình Căn, TT Chuẩn, TT Sớm, `Vay 70%_HTLS 0%/18 tháng.jpg` và `Vay 70%_LSCĐ.jpg`. Bỏ qua các kỳ 24, 30, 36 tháng và thư mục Cũ.
+7. Trên cùng tab, kiểm tra **OS231.03** có đủ 5 ảnh kể cả khi phiếu TT Giãn ghi là `TT Gĩan.jpg`. Với **GH624.02**, kiểm tra đủ 4 ảnh theo thứ tự Hình Căn, TT Chuẩn, TT Giãn và Vay 70%.
+8. Trên OS3, kiểm tra **OS327.07** có hình căn, TT Chuẩn, TT Nhanh, Vay 18T. Khi thử trên bản sao thư mục, thêm một phiếu PTG mới và xác nhận bot chọn cả phiếu đó. Truyền đúng `gid` của tab khi kiểm thử trực tiếp bằng `fetch_project_photos`.
 
 ### Kiểm tra checkbox trên bản sao HVB
 
@@ -70,7 +73,7 @@ Chạy sau khi đã đối chiếu nội dung ở bước 2. Tool tự xác nh�
 
 Bot tự chọn các phiếu từ Drive. Có thể truyền `--photo` cùng đường dẫn ảnh, lặp lại cờ này nếu chọn nhiều tệp trên máy. Mở nhóm trong Zalo, kiểm tra tiêu đề đậm với tên dự án màu xanh, mã căn màu đỏ, thông tin khớp bản xem trước và ảnh nằm ngay sau phần chữ.
 
-Đối chiếu tổng số ảnh với nhật ký. Khi đủ bộ, hình căn phải hiện riêng trước album 4 phiếu. Cờ `--all-photos` chỉ áp dụng cho nguồn ngoài VHGP và VHHVB.
+Đối chiếu tổng số ảnh với nhật ký. Hình căn phải hiện riêng trước album phiếu của từng căn. Cờ `--all-photos` chỉ áp dụng cho nguồn ngoài VHGP và VHHVB.
 
 ## 5. Kiểm tra gửi lại thủ công (tùy chọn)
 

@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup
 PHOTO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
 OPUS_SLIPS = {"ttgiãn": "TT Giãn", "vay80%15t": "Vay 80%_15T", "vay80%51t": "Vay 80%_51T"}
-SLIP_LABELS = ("TT Chuẩn", "TT Sớm", "18T", "Vay LSCĐ", *OPUS_SLIPS.values())
+SLIP_LABELS = ("TT Chuẩn", "TT Sớm", "18T", "Vay LSCĐ", *OPUS_SLIPS.values(), "Vay 70%")
 
 
 class ProjectPhotoError(ValueError):
@@ -120,25 +120,38 @@ def photo_entries(listing):
             if item.kind == "file" and Path(name).suffix.lower() in PHOTO_EXTENSIONS and not archived(name.casefold())]
 
 
-def select_payment_slips(listing, project):
-    """Keep Opus One's 80% offers separate from the standard 70% set."""
+def select_payment_slips(listing, project, *, all_slips=False):
     matches = {label: {} for label in SLIP_LABELS}
 
-    def collect(entries, names):
-        for name, item in photo_entries(entries):
-            stem = normalize("NFC", Path(name).stem).casefold().replace("đ", "d")
-            key = re.sub(r"[\s_-]+", "", stem)
-            if key in names:
-                matches[names[key]][item.identifier] = item
+    def slip_key(name):
+        return re.sub(r"[\s_-]+", "", normalize("NFC", name).casefold().replace("đ", "d"))
 
-    collect(listing, {"ttchuẩn": "TT Chuẩn"})
-    if project.casefold() in {"the opus one", "opus one"}:
-        collect(listing, OPUS_SLIPS)
-    if not any(matches[label] for label in OPUS_SLIPS.values()):
-        collect(listing, {"ttsớm": "TT Sớm", "ttvaylscd": "Vay LSCĐ"})
+    def collect(entries, names):
+        for name, item in sorted(photo_entries(entries), key=lambda pair: pair[0].casefold()):
+            stem = Path(name).stem
+            key = slip_key(stem)
+            if all_slips and (key.startswith(("tt", "vay", "ptg", "phiếutínhgiá", "thanhtoán", "tiếndộ"))
+                              or re.fullmatch(r"\d+(?:t|tháng)", key)):
+                names.setdefault(key, stem)
+            if key in names:
+                matches.setdefault(names[key], {})[item.identifier] = item
+
+    opus = {**OPUS_SLIPS, "ttgĩan": "TT Giãn"}
+    if not all_slips and project.casefold() in {"the opus one", "opus one"}:
+        collect(listing, opus)
+    elif not all_slips and project.casefold() == "glory heights":
+        collect(listing, {"ttgiãn": "TT Giãn", "vay70%": "Vay 70%"})
+    if not any(matches.values()):
+        fixed = {"ttvaylscd": "Vay LSCĐ", "vay70%lscd": "Vay LSCĐ"}
+        names = {"ttchuẩn": "TT Chuẩn", "ttsớm": "TT Sớm", **fixed}
+        if all_slips:
+            names.update(opus)
+        collect(listing, names)
         for name, child in listing:
-            if child.kind == "folder" and re.fullmatch(r"vay\s+(?:htls\s+)?70\s*%", name, re.I):
-                collect(folder_entries(child), {"18t": "18T", "vay70%lscd": "Vay LSCĐ", "ttvaylscd": "Vay LSCĐ"})
+            if child.kind == "folder" and slip_key(name) in {"vay70%", "vayhtls70%", "vay70%htls0%"}:
+                collect(folder_entries(child), {"18t": "18T", "18tháng": "18T", **fixed})
+    else:
+        collect(listing, {"ttchuẩn": "TT Chuẩn"})
 
     duplicates = [label for label, files in matches.items() if len(files) > 1]
     if duplicates:
@@ -199,7 +212,7 @@ def fetch_project_photo(report, directory):
     raise ValueError(f"Chưa tìm được ảnh Drive đúng mã {report.unit}.")
 
 
-def fetch_project_photos(report, directory, all_photos=False):
+def fetch_project_photos(report, directory, all_photos=False, *, gid=None):
     source = report.photo_link
     if not all_photos and not report.loan_photos:
         return (fetch_project_photo(report, directory),)
@@ -225,7 +238,9 @@ def fetch_project_photos(report, directory, all_photos=False):
     entries = select_photos(listing, report.unit, main_only=report.loan_photos)
     if report.loan_photos:
         main = entries[0][1]
-        slips = select_payment_slips(listing, report.project)
+        # VHGP OS3 and OS units on GHC use every current payment option in the linked folder.
+        all_slips = gid == "957053491" or (gid == "1813487535" and report.unit.startswith("OS"))
+        slips = select_payment_slips(listing, report.project, all_slips=all_slips)
         if any(item.identifier == main.identifier for _, item in slips):
             raise ProjectPhotoError("Hình căn và phiếu trỏ đến cùng một ảnh. Kiểm tra thư mục Drive.")
         entries = [("Hình Căn", main), *slips]

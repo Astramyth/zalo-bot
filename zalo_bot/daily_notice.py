@@ -11,6 +11,7 @@ from bs4 import BeautifulSoup
 
 from zalo_bot.integrations.data_sources import (
     FIELDS, READ_FIELDS, NoticeUnit, clean_text, inventory_rows, promotion_text, read_inventory, scan_source,
+    spreadsheet_link,
 )
 from zalo_bot.integrations.project_photos import DriveItem, drive_item, fetch_project_photos
 from zalo_bot.integrations.zalo_web import run_zalo
@@ -316,14 +317,16 @@ def main():
             return 0
         if args.source_url:
             scan = scan_source(args.source_url)
-            report = fetch_source_notice(args.source_url, args.unit, scan.selected_gid)
+            gid = scan.selected_gid
+            report = fetch_source_notice(args.source_url, args.unit, gid)
         else:
+            gid = spreadsheet_link(SOURCES[args.source])[1]
             report = fetch_shop(args.unit, args.source)
         template = format_notice(report, args.description, args.view)
         print(template.text)
         if args.send:
             with TemporaryDirectory(prefix="zalo-notice-") as directory:
-                photos = args.photo or fetch_project_photos(report, directory, args.all_photos)
+                photos = args.photo or fetch_project_photos(report, directory, args.all_photos, gid=gid)
                 print(run_zalo(group=group, unit_code=report.unit, template=template, photos=photos))
     except (URLError, OSError, ValueError, RuntimeError) as error:
         print(f"Lỗi: {error}", file=sys.stderr)

@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -35,7 +36,9 @@ class WebhookTests(unittest.TestCase):
         self.addCleanup(self.executor.shutdown)
         self.sender = self.enter_patch("zalo_bot.sheet_webhook.run_zalo")
         self.photos = self.enter_patch("zalo_bot.sheet_webhook.fetch_project_photos")
-        self.photos.return_value = ("sample.jpg",)
+        self.sample = self.root / "sample.jpg"
+        self.sample.write_bytes(b"sample")
+        self.photos.return_value = (self.sample,)
         self.logs = []
         self.start_hook(URL, "Test only", False)
         self.job = str(uuid4())
@@ -209,11 +212,12 @@ class WebhookTests(unittest.TestCase):
             self.assertIn("3/3 nhóm", result["detail"])
             self.assertNotIn("Nội bộ", result["detail"])
         self.photos.assert_called_once()
+        self.assertEqual(self.photos.call_args.kwargs["gid"], "123")
         calls = [call.kwargs for call in self.sender.call_args_list]
         self.assertEqual([c["group"] for c in calls], names)
         for call in calls:
             self.assertEqual(call["template"].text, calls[0]["template"].text)
-            self.assertEqual(call["photos"], ("sample.jpg",))
+            self.assertEqual(call["photos"], (self.sample,))
 
     def test_partial_post_keeps_group_results_private_and_does_not_replay(self):
         self.start_hook(URL, {"example": ["Nội bộ", "Đối tác", "Miền Nam"]}, True)
@@ -251,6 +255,29 @@ class WebhookTests(unittest.TestCase):
         self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list],
                          ["Nội bộ", "Đối tác", "Đối tác", "Đối tác", "Nội bộ", "Đối tác"])
 
+    def test_retry_checks_the_downloaded_album_before_reusing_a_group_receipt(self):
+        groups = {"example": ["Nội bộ", "F1"]}
+        images = [self.root / f"{n}.jpg" for n in range(5)]
+        for n, image in enumerate(images):
+            image.write_bytes(bytes([n]))
+        for attempt, count in enumerate((3, 5, 5, 5, 5)):
+            self.start_hook(URL, groups, True)
+            if attempt == 2:
+                images[-1].write_bytes(b"updated")
+            if attempt == 3:
+                images[1], images[2] = images[2], images[1]
+            self.photos.return_value = tuple(images[:count])
+            self.sender.reset_mock()
+            self.sender.side_effect = [ZaloGroupError(), None] if attempt < 4 else [None]
+            self.job = str(uuid4())
+            self.request()
+            self.wait_for("READY")
+            self.request("CONFIRM")
+            self.wait_for("REVIEW" if attempt < 4 else "SENT")
+            self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list],
+                             ["Nội bộ", "F1"] if attempt < 4 else ["Nội bộ"])
+        self.assertIn("5 ảnh vào 2/2 nhóm", self.request("STATUS")[1]["detail"])
+
     def test_a_changed_row_is_a_new_post_after_partial_failure(self):
         self.start_hook(URL, {"example": ["Nội bộ", "Đối tác"]}, True)
         self.sender.side_effect = [None, ZaloGroupError(), None, None]
@@ -262,6 +289,27 @@ class WebhookTests(unittest.TestCase):
             self.wait_for(state)
         self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list],
                          ["Nội bộ", "Đối tác", "Nội bộ", "Đối tác"])
+
+    def test_legacy_group_receipt_without_an_album_cannot_confirm_five_new_photos(self):
+        self.start_hook(URL, {"example": ["Nội bộ", "F1"]}, True)
+        self.sender.side_effect = [ZaloGroupError(), None, None, None]
+        self.request()
+        self.wait_for("READY")
+        self.request("CONFIRM")
+        self.wait_for("REVIEW")
+        db = self.hook.connect()
+        try:
+            db.execute("DELETE FROM job_albums WHERE job_id=?", (self.job,))
+        finally:
+            db.close()
+        self.job = str(uuid4())
+        self.photos.return_value = (self.sample,) * 5
+        self.request()
+        self.wait_for("READY")
+        self.request("CONFIRM")
+        self.wait_for("SENT")
+        self.assertEqual([(c.kwargs["group"], len(c.kwargs["photos"])) for c in self.sender.call_args_list[-2:]],
+                         [("Nội bộ", 5), ("F1", 5)])
 
     def test_all_groups_fail_before_sending(self):
         self.start_hook(URL, {"example": ["Nội bộ", "Đối tác"]}, True)
@@ -335,6 +383,52 @@ class WebhookTests(unittest.TestCase):
             self.request("CONFIRM", **args)
             self.wait_for("SENT", **args)
         self.assertEqual([call.kwargs["group"] for call in self.sender.call_args_list], ["A", "B"])
+
+    def test_prefetches_only_the_next_post_and_confirms_each_in_turn(self):
+        self.start_hook(TWO_FILES, {"example": ["A", "B"], "other": ["C", "D"]}, True)
+        first_sending, release, second_loaded = threading.Event(), threading.Event(), threading.Event()
+        rows = [dict(ROW, unit=f"VK4-{n}") for n in range(3)]
+        requests = [dict(requestId=str(uuid4()), row=row, spreadsheetId="other" if i == 1 else "example")
+                    for i, row in enumerate(rows)]
+        downloads = []
+
+        def load(report, directory, *args, **kwargs):
+            photo = Path(directory) / "photo.jpg"
+            photo.write_bytes(report.unit.encode())
+            downloads.append(photo)
+            if report.unit == "VK4-1":
+                second_loaded.set()
+            return (photo,)
+
+        def send(group, unit_code, photos, **kwargs):
+            if group == "A" and unit_code == "VK4-0":
+                first_sending.set()
+                release.wait(5)
+            self.assertEqual(photos[0].read_bytes(), unit_code.encode())
+
+        self.photos.side_effect, self.sender.side_effect = load, send
+        self.request(**requests[0])
+        self.wait_for("READY", **requests[0])
+        self.request("CONFIRM", **requests[0])
+        try:
+            self.assertTrue(first_sending.wait(2))
+            for args in requests[1:]:
+                self.assertEqual(self.request(**args)[0], 202)
+            self.assertTrue(second_loaded.wait(2))
+            self.assertEqual(self.request("STATUS", **requests[1])[1]["state"], "QUEUED")
+            self.assertEqual(len(downloads), 2)
+            self.sender.assert_called_once()
+        finally:
+            release.set()
+        for args in requests[1:]:
+            self.wait_for("READY", **args)
+            self.request("CONFIRM", **args)
+        self.executor.submit(lambda: None).result(5)
+        self.assertEqual([c.kwargs["group"] for c in self.sender.call_args_list], ["A", "B", "C", "D", "A", "B"])
+        for args in requests:
+            self.assertEqual(self.request("STATUS", **args)[1]["state"], "SENT")
+        self.assertEqual(len(downloads), 3)
+        self.assertFalse(any(p.parent.exists() for p in downloads))
 
     def test_one_poll_for_all_groups_and_no_rerouting_old_plans(self):
         self.start_hook(TWO_FILES, {"example": "A", "other": "B"}, False)

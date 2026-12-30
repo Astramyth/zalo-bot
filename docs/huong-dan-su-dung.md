@@ -54,16 +54,20 @@ Bot lấy mã căn, loại căn, hai diện tích và giá trước VAT từ dò
 💵 Giá trước VAT: 9,320 tỷ
 ```
 
-**Hình căn và phiếu thanh toán của VHGP và VHHVB.** Bot gửi tin chữ, sau đó gửi riêng hình căn. Khi Zalo xác nhận hình căn đã gửi, bot gửi tiếp các phiếu có sẵn theo thứ tự dưới đây, gộp thành một album nếu có nhiều phiếu. Đủ bộ là **1 hình căn và 4 phiếu**. Quy tắc này áp dụng cho gửi ngay và hẹn giờ.
+**Hình căn và phiếu thanh toán của VHGP và VHHVB.** Bot gửi tin chữ, sau đó gửi riêng hình căn. Khi Zalo xác nhận hình căn đã gửi, bot gửi tiếp các phiếu có sẵn theo thứ tự dưới đây, gộp thành một album nếu có nhiều phiếu. Quy tắc này áp dụng cho gửi ngay và hẹn giờ.
 
-| Thứ tự | VHGP · The Opus One | VHGP · Bộ thông thường | VHHVB |
-|---|---|---|---|
-| 1 | TT Chuẩn | TT Chuẩn | TT Chuẩn |
-| 2 | TT Giãn | TT Sớm | TT Sớm |
-| 3 | Vay 80%_15T | Vay HTLS 70% → 18T | VAY 70% → 18T |
-| 4 | Vay 80%_51T | TT Vay LSCĐ | VAY 70% → Vay 70% - LSCD |
+**Căn OS trên GHC CĐT và tab OS3 của VHGP** lấy tất cả ảnh phiếu hiện hành trong thư mục căn, không giới hạn ở bốn phiếu trong bảng. Đặt tên ảnh bắt đầu bằng TT, Vay, PTG, Phiếu tính giá, Thanh toán, Tiến độ hoặc theo kỳ hạn như `18T`. Ví dụ, OS327.07 có một hình căn và ba phiếu TT Chuẩn, TT Nhanh, Vay 18T. Bot bỏ qua bản Cũ, Old và ảnh không liên quan.
 
-Với phân khu **The Opus One**, đặt các phiếu cùng thư mục với hình căn. Nếu có TT Giãn hoặc một trong hai phiếu vay 80%, bot chỉ chọn các phiếu ở cột The Opus One. Nếu cả ba đều vắng, bot dùng bộ thông thường của VHGP.
+| Thứ tự | VHGP · The Opus One | VHGP · Glory Heights | VHGP · Bộ thông thường | VHHVB |
+|---|---|---|---|---|
+| 1 | TT Chuẩn | TT Chuẩn | TT Chuẩn | TT Chuẩn |
+| 2 | TT Giãn | TT Giãn | TT Sớm | TT Sớm |
+| 3 | Vay 80%_15T | Vay 70% | Vay HTLS 70% → 18T hoặc Vay 70%_HTLS 0% → 18 tháng | VAY 70% → 18T |
+| 4 | Vay 80%_51T | — | TT Vay LSCĐ hoặc Vay 70%_LSCĐ | VAY 70% → Vay 70% - LSCD |
+
+Với **Beverly** trên GHC CĐT, đặt `Vay 70%_LSCĐ.jpg` cùng thư mục với hình căn. Trong thư mục `Vay 70%_HTLS 0%`, bot chỉ lấy kỳ 18 tháng (`18 tháng.jpg` hoặc `18T.jpg`). Chỉ giữ một bản hiện hành của mỗi phiếu.
+
+Với **The Opus One** và **Glory Heights**, đặt các phiếu cùng thư mục với hình căn. Ngoài các căn lấy toàn bộ phiếu ở trên, bot dùng bộ riêng nếu có TT Giãn hoặc phiếu vay của phân khu đó. Nếu không có các phiếu này, bot dùng bộ thông thường của VHGP. Riêng The Opus One, bot nhận cả tên `TT Gĩan` và `TT Giãn` cho cùng một phiếu.
 
 Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hình Căn.jpg** hoặc **VK4-83.png**. Nếu thiếu phiếu, bot bỏ qua loại đó. Nếu không có phiếu nào phù hợp, bot chỉ gửi hình căn sau tin chữ. Link trực tiếp đến một ảnh được coi là hình căn. Nếu thiếu hoặc trùng hình căn, trùng một loại phiếu hoặc tải ảnh thất bại, bot dừng trước khi gửi chữ.
 
@@ -104,7 +108,7 @@ Thư mục **Hình căn PTG** cần có đúng một hình căn, ví dụ **Hìn
 
 **Tránh đăng trùng.** Bỏ tích không thu hồi được tin đã gửi. Nếu AH bị treo, kiểm tra Nhật ký và từng nhóm trước. Nếu sau 6 phút vẫn chưa có kết quả, nhờ người quản lý kiểm tra lịch sử thực thi.
 
-**Thử lại sau khi chỉ một số nhóm nhận bài.** Khi đăng ngay lại đúng dòng trên cùng tab với dữ liệu và danh sách nhóm giữ nguyên, bot bỏ qua những nhóm đã xác nhận đủ chữ và ảnh ở lượt gửi dở gần nhất. Nhóm báo **Chưa xác nhận** có thể đã nhận tin hoặc một phần ảnh. Hãy đối chiếu trên Zalo và bổ sung thủ công nếu cần, vì đăng lại sẽ gửi cả chữ và ảnh tới nhóm đó. Khi thay đổi dữ liệu, đổi danh sách nhóm, tạo lịch mới hoặc đăng lại sau khi đã thành công, bot gửi tới toàn bộ danh sách.
+**Thử lại sau khi chỉ một số nhóm nhận bài.** Khi đăng ngay lại đúng dòng trên cùng tab, bot chỉ bỏ qua nhóm đã nhận đủ ở lượt gửi dở gần nhất nếu dữ liệu, danh sách nhóm, nội dung và thứ tự từng ảnh đều giữ nguyên. Nếu ảnh thay đổi dù link Drive vẫn như cũ, hoặc lượt cũ chưa lưu thông tin đối chiếu ảnh, bot gửi lại cả bài tới tất cả nhóm. Tạo lịch mới hay đăng lại sau khi thành công cũng gửi tới toàn bộ danh sách. Nếu chỉ thiếu vài ảnh ở một nhóm, đối chiếu Zalo rồi gửi bù thủ công để tránh trùng bài.
 
 ### Theo dõi trên máy Windows
 

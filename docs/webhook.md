@@ -114,7 +114,9 @@ sequenceDiagram
 
 Bot trả kết quả qua phản hồi HTTP. Apps Script dùng cùng mã yêu cầu để hỏi trạng thái trong lúc chờ, kể cả khi chạy thử. Nếu dòng đã chuyển sang mã khác, script dừng ghi kết quả lên dòng đó. Không cần mở cổng trên router hay triển khai Apps Script thành Web App.
 
-Sau mỗi bài gửi thành công, mở **Nhật ký → Chi tiết** để xem thời gian từ lúc bot nhận lệnh đến khi gửi xong. **Chờ lượt** là thời gian đợi các bài trước và soạn tin. **Drive** gồm tìm thư mục và tải tối đa 5 ảnh cùng lúc. **Chờ Sheet** đo thời gian đợi Apps Script kiểm tra lại dòng. **Zalo** gồm mở Chrome, chọn nhóm, gửi và xác nhận chữ cùng ảnh. Tổng này chưa tính thời gian chạy trigger trước khi bot nhận lệnh và thời gian cập nhật AH sau khi gửi.
+Bot tải trước ảnh của một bài kế tiếp, tối đa 5 ảnh cùng lúc. Bot vẫn kiểm tra lại dòng khi tới lượt, rồi gửi lần lượt từng nhóm trên cùng phiên Zalo.
+
+Sau mỗi bài gửi thành công, mở **Nhật ký → Chi tiết** để xem thời gian từ lúc bot nhận lệnh đến khi gửi xong. **Chờ lượt** là thời gian đợi các bài trước. **Drive** là thời gian còn phải chờ ảnh và soạn tin khi tới lượt. **Chờ Sheet** đo thời gian đợi Apps Script kiểm tra lại dòng. **Zalo** gồm mở Chrome, chọn nhóm, gửi và xác nhận chữ cùng ảnh. Tổng này chưa tính thời gian chạy trigger trước khi bot nhận lệnh và thời gian cập nhật AH sau khi gửi.
 
 ## 1. Mở bot ở chế độ thử
 
@@ -150,7 +152,7 @@ Luồng thử kiểm tra mã, phân khu, diện tích, giá, trạng thái và �
 
 Nếu đã thiết lập tunnel cố định, phiên Zalo, danh sách tab và Apps Script, có thể mở ứng dụng với tham số `--live-group "TEST BOT"`. Khi chưa lưu cấu hình nhóm riêng, tùy chọn này **bật gửi thật ngay** cho toàn bộ danh sách đã lưu, không mở Quick Tunnel và không hỏi lại tên nhóm. Mở ứng dụng bình thường để tự chọn chế độ trước khi bật.
 
-1. Dừng webhook, đăng nhập Zalo, chọn **TEST BOT** ở từng nguồn trong **Kết nối** và bấm **Kiểm tra**. Đối chiếu nhóm nhận của từng giỏ. VHGP và VHHVB tự chọn tối đa 4 phiếu theo [hướng dẫn đăng bài](huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets).
+1. Dừng webhook, đăng nhập Zalo, chọn **TEST BOT** ở từng nguồn trong **Kết nối** và bấm **Kiểm tra**. Đối chiếu nhóm nhận của từng giỏ. VHGP và VHHVB tự chọn phiếu theo [hướng dẫn đăng bài](huong-dan-su-dung.md#1-đăng-một-căn-từ-google-sheets).
 2. Trong **Kết nối** chọn **Gửi thật**, bật lại, kiểm tra tên nhóm trước khi xác nhận. Cập nhật `WEBHOOK_URL` nếu URL đổi.
 3. Trong Apps Script, chạy `enableTestBot` bằng tài khoản đã chạy `setup`. Hàm kiểm tra kết nối gửi thật trên từng tab và một trigger `postOnEdit` cho mỗi file, sau đó đặt `SEND_LIVE` thành `YES`. Nhật ký cần hiện **Kết nối OK · GỬI THẬT** và đúng tên các tab. Hàm không kiểm tra tên nhóm, nhóm nhận do máy bot quyết định. Từ đây mỗi lần editor tick là một lệnh gửi thật, không có hộp thoại xác nhận từng bài.
 4. Chỉ tick một ô mỗi lần. Khi tải ảnh xong, script kiểm tra lại dòng và checkbox. Nếu dữ liệu thay đổi, bot hủy trước khi gửi. Sau khi đã xác nhận gửi, bỏ tick không thu hồi được tin.
